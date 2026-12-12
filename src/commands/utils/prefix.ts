@@ -25,12 +25,12 @@ const command: Command = {
         : `Desactivado (modo libre)`;
 
       await sock.sendMessage(botJid, {
-        text:
-          Deco.header("PREFIJO") + "\n" +
-          Deco.listItem("Estado", estado) + "\n\n" +
-          Deco.infoLine("Uso:") + "\n" +
-          Deco.commandUsage("prefix on", ["activar"], settings.prefixEnabled ? config.prefix : "") + "\n" +
-          Deco.commandUsage("prefix off", ["desactivar"], settings.prefixEnabled ? config.prefix : "")
+        text: Deco.panel("PREFIJO", [
+          Deco.listItem("Estado", estado),
+          Deco.infoLine("Uso:"),
+          Deco.commandUsage("prefix on", ["activar"], settings.prefixEnabled ? config.prefix : ""),
+          Deco.commandUsage("prefix off", ["desactivar"], settings.prefixEnabled ? config.prefix : ""),
+        ]),
       });
       return;
     }
@@ -39,8 +39,8 @@ const command: Command = {
     saveSettings();
 
     const msg = settings.prefixEnabled
-      ? Deco.header("PREFIJO") + "\n" + Deco.successLine(`Prefijo activado. Usa \`${config.prefix}\` al inicio.`)
-      : Deco.header("PREFIJO") + "\n" + Deco.warnLine("Prefijo desactivado. Modo libre activo.");
+      ? Deco.panel("PREFIJO", Deco.successLine(`Prefijo activado. Usa \`${config.prefix}\` al inicio.`))
+      : Deco.panel("PREFIJO", Deco.warnLine("Prefijo desactivado. Modo libre activo."));
 
     await sock.sendMessage(botJid, { text: msg });
   },

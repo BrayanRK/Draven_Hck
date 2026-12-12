@@ -15,7 +15,7 @@ const command: Command = {
 
   async run(sock: WASocket, _msg: WAMessage, _args: string[], ctx: BotContext): Promise<void> {
     const { botJid } = ctx;
-    await sock.sendMessage(botJid, { text: Deco.header("RESTART") + "\n" + Deco.infoLine("Reiniciando GhostSaver...") });
+    await sock.sendMessage(botJid, { text: Deco.panel("RESTART", Deco.infoLine("Reiniciando GhostSaver...")) });
     log.warn("Reinicio solicitado por el owner.");
     setTimeout(() => process.exit(0), 1500);
   },

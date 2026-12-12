@@ -28,7 +28,6 @@ const command: Command = {
     if (!sub || !VALID_MODES.includes(sub)) {
       const current = DESCRIPTIONS[settings.saveMode];
       const lines = [
-        Deco.header("GUARDADO"),
         Deco.infoLine("Actual:"),
         Deco.quote(current),
         "",
@@ -37,7 +36,7 @@ const command: Command = {
         "",
         Deco.commandUsage("saveset storage|forward|chat"),
       ];
-      await sock.sendMessage(botJid, { text: lines.join("\n") });
+      await sock.sendMessage(botJid, { text: Deco.panel("GUARDADO", lines) });
       return;
     }
 
@@ -45,9 +44,9 @@ const command: Command = {
     saveSettings();
 
     const confirmMap: Record<SaveMode, string> = {
-      storage: Deco.header("GUARDADO") + "\n" + Deco.successLine("Modo *storage* activado.") + "\n" + Deco.quote("Se guardara solo en almacenamiento."),
-      forward: Deco.header("GUARDADO") + "\n" + Deco.successLine("Modo *forward* activado.") + "\n" + Deco.quote("Se guardara en disco y se reenviara aqui."),
-      chat:    Deco.header("GUARDADO") + "\n" + Deco.successLine("Modo *chat* activado.") + "\n" + Deco.quote("Solo se reenviara aqui, sin disco."),
+      storage: Deco.panel("GUARDADO", [Deco.successLine("Modo *storage* activado."), Deco.quote("Se guardará solo en almacenamiento.")]),
+      forward: Deco.panel("GUARDADO", [Deco.successLine("Modo *forward* activado."), Deco.quote("Se guardará en disco y se reenviará aquí.")]),
+      chat:    Deco.panel("GUARDADO", [Deco.successLine("Modo *chat* activado."), Deco.quote("Solo se reenviará aquí, sin disco.")]),
     };
 
     await sock.sendMessage(botJid, { text: confirmMap[sub] });

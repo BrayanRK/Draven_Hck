@@ -76,18 +76,16 @@ export function registerAntiDelete(
         const hora      = new Date(Number(cached.messageTimestamp) * 1000)
           .toLocaleString("es-CO", { timeZone: "America/Bogota" });
 
-        let alertText = [
-          Deco.header("ANTI-DELETE"),
+        let alertText = Deco.panel("ANTI-DELETE", [
           Deco.warnLine("Mensaje eliminado detectado."),
-          "",
           Deco.listItem("Origen", chatLabel),
           Deco.listItem("De", `+${senderNum}`),
           Deco.listItem("Tipo", tipo),
           Deco.listItem("Hora", hora),
-        ].join("\n");
+        ]);
 
         if (caption) {
-          alertText += "\n\n" + Deco.infoLine("Texto / Contenido:") + "\n" + Deco.blockquote(caption);
+          alertText = alertText.replace(/┗━━━━━━━━━━━━━━┛$/, `${Deco.infoLine("Texto / Contenido:")}\n${Deco.blockquote(caption)}\n┗━━━━━━━━━━━━━━┛`);
         }
 
         await sock.sendMessage(botJid, { text: alertText });

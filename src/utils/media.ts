@@ -140,13 +140,12 @@ export async function processViewOnce(
 
     if (saveMode === "forward" || saveMode === "chat") {
       const num = normalizeJidToNumber(senderJid);
-      let caption = `${Deco.header("RECUPERADO")}\n${Deco.successLine("Archivo recuperado")}\n${Deco.listItem("Remitente", num ? `+${num}` : "No disponible")}`;
+      let caption = Deco.panel("RECUPERADO", [Deco.successLine("Archivo recuperado"), Deco.listItem("Remitente", num ? `+${num}` : "No disponible")]);
       if (savedPath) {
         // Obtenemos solo el nombre de la carpeta y archivo para que no se vea la ruta larguisima en el movil
         const shortPath = savedPath.split(/[\/\\]/).slice(-2).join("/");
-        caption += `\n${Deco.listItem("Guardado", shortPath)}`;
+        caption = caption.replace(/┗━━━━━━━━━━━━━━┛$/, `${Deco.listItem("Guardado", shortPath)}\n┗━━━━━━━━━━━━━━┛`);
       }
-      caption += `\n${Deco.footer("GhostSaver · bóveda privada")}`;
       
       if (type === "image") {
         await sock.sendMessage(botJid, { image: buffer, caption, viewOnce: false });

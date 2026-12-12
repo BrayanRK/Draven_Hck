@@ -1,80 +1,39 @@
-// ╔══════════════════════════════════════════════════════════════╗
-// ║              GhostSaver — Comando: alias                    ║
-// ║              Gestión de aliases del comando .vv             ║
-// ╚══════════════════════════════════════════════════════════════╝
-
 import type { WASocket, WAMessage } from "ultra-baileys";
 import type { Command, BotContext } from "../../types/index.js";
-
 import { Deco } from "../../utils/deco.js";
 
 const command: Command = {
   name: "alias",
   aliases: ["aliases"],
   cooldown: 2000,
-
   async run(sock: WASocket, _msg: WAMessage, args: string[], ctx: BotContext): Promise<void> {
     const { botJid, settings, saveSettings } = ctx;
-    const sub   = args[0]?.toLowerCase();
+    const sub = args[0]?.toLowerCase();
     const value = args[1]?.toLowerCase();
-
-    // ── Listar aliases ────────────────────────────────────────────────────────
     if (!sub || sub === "list") {
-      const list = settings.vvAliases.length > 0
-        ? settings.vvAliases.map((a) => Deco.quote(`.${a}`)).join("\n")
-        : Deco.quote("_ninguno_");
-
-      await sock.sendMessage(botJid, {
-        text:
-          Deco.header("ALIASES (VV)") +
-          list + "\n\n" +
-          Deco.infoLine("Uso:") + "\n" +
-          Deco.commandUsage("alias add <nombre>") + "\n" +
-          Deco.commandUsage("alias remove <nombre>")
-      });
+      const aliases = settings.vvAliases.length ? settings.vvAliases.map((a) => `┃么 *.${a}*`) : ["┃ _ninguno_ "];
+      await sock.sendMessage(botJid, { text: Deco.panel("ALIASES (VV)", [...aliases, Deco.infoLine("Uso:"), Deco.commandUsage("alias add <nombre>"), Deco.commandUsage("alias remove <nombre>")]) });
       return;
     }
-
-    // ── Agregar alias ─────────────────────────────────────────────────────────
     if (sub === "add") {
-      if (!value) {
-        await sock.sendMessage(botJid, { text: Deco.header("ALIAS") + "\n" + Deco.errorLine("Especifica el alias: `.alias add <nombre>`") });
-        return;
-      }
-      if (value === "vv") {
-        await sock.sendMessage(botJid, { text: Deco.header("ALIAS") + "\n" + Deco.errorLine("No puedes usar `vv` (es el principal).") });
-        return;
-      }
-      if (settings.vvAliases.includes(value)) {
-        await sock.sendMessage(botJid, { text: Deco.header("ALIAS") + "\n" + Deco.warnLine(`El alias \`.${value}\` ya existe.`) });
-        return;
-      }
+      if (!value) return void await sock.sendMessage(botJid, { text: Deco.panel("ALIAS", Deco.errorLine("Especifica el alias: `.alias add <nombre>`")) });
+      if (value === "vv") return void await sock.sendMessage(botJid, { text: Deco.panel("ALIAS", Deco.errorLine("No puedes usar `vv` (es el principal).")) });
+      if (settings.vvAliases.includes(value)) return void await sock.sendMessage(botJid, { text: Deco.panel("ALIAS", Deco.warnLine(`El alias .${value} ya existe.`)) });
       settings.vvAliases.push(value);
       saveSettings();
-      await sock.sendMessage(botJid, { text: Deco.header("ALIAS") + "\n" + Deco.successLine(`Alias \`.${value}\` agregado.`) });
+      await sock.sendMessage(botJid, { text: Deco.panel("ALIAS", Deco.successLine(`Alias .${value} agregado.`)) });
       return;
     }
-
-    // ── Eliminar alias ────────────────────────────────────────────────────────
     if (sub === "remove" || sub === "del") {
-      if (!value) {
-        await sock.sendMessage(botJid, { text: Deco.header("ALIAS") + "\n" + Deco.errorLine("Especifica el alias: `.alias remove <nombre>`") });
-        return;
-      }
+      if (!value) return void await sock.sendMessage(botJid, { text: Deco.panel("ALIAS", Deco.errorLine("Especifica el alias: `.alias remove <nombre>`")) });
       const idx = settings.vvAliases.indexOf(value);
-      if (idx === -1) {
-        await sock.sendMessage(botJid, { text: Deco.header("ALIAS") + "\n" + Deco.warnLine(`El alias \`.${value}\` no existe.`) });
-        return;
-      }
+      if (idx < 0) return void await sock.sendMessage(botJid, { text: Deco.panel("ALIAS", Deco.warnLine(`El alias .${value} no existe.`)) });
       settings.vvAliases.splice(idx, 1);
       saveSettings();
-      await sock.sendMessage(botJid, { text: Deco.header("ALIAS") + "\n" + Deco.successLine(`Alias \`.${value}\` eliminado.`) });
+      await sock.sendMessage(botJid, { text: Deco.panel("ALIAS", Deco.successLine(`Alias .${value} eliminado.`)) });
       return;
     }
-
-    await sock.sendMessage(botJid, {
-      text: Deco.header("ALIAS") + "\n" + Deco.errorLine("Subcomando invalido. Usa: `list`, `add`, `remove`"),
-    });
+    await sock.sendMessage(botJid, { text: Deco.panel("ALIAS", Deco.errorLine("Subcomando inválido. Usa: `list`, `add`, `remove`")) });
   },
 };
 

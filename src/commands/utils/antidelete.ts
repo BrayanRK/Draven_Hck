@@ -20,12 +20,12 @@ const command: Command = {
     if (!sub || !["on", "off"].includes(sub)) {
       const estado = settings.antiDelete ? "Activo" : "Inactivo";
       await sock.sendMessage(botJid, {
-        text:
-          Deco.header("ANTI-DELETE") + "\n" +
-          Deco.listItem("Estado", estado) + "\n\n" +
-          Deco.infoLine("Uso:") + "\n" +
-          Deco.commandUsage("antidelete on") + "\n" +
-          Deco.commandUsage("antidelete off")
+        text: Deco.panel("ANTI-DELETE", [
+          Deco.listItem("Estado", estado),
+          Deco.infoLine("Uso:"),
+          Deco.commandUsage("antidelete on"),
+          Deco.commandUsage("antidelete off"),
+        ]),
       });
       return;
     }
@@ -34,8 +34,8 @@ const command: Command = {
     saveSettings();
 
     const msg = settings.antiDelete
-      ? Deco.header("ANTI-DELETE") + "\n" + Deco.successLine("AntiDelete activado.") + "\n" + Deco.quote("Te avisare aqui cuando eliminen un mensaje.")
-      : Deco.header("ANTI-DELETE") + "\n" + Deco.warnLine("AntiDelete desactivado.");
+      ? Deco.panel("ANTI-DELETE", [Deco.successLine("AntiDelete activado."), Deco.quote("Te avisaré aquí cuando eliminen un mensaje.")])
+      : Deco.panel("ANTI-DELETE", Deco.warnLine("AntiDelete desactivado."));
 
     await sock.sendMessage(botJid, { text: msg });
   },

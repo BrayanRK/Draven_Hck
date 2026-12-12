@@ -33,15 +33,14 @@ const command: Command = {
     const aliases     = settings.vvAliases.length > 0
       ? settings.vvAliases.join(" · ")
       : "ninguno";
-    const text = [
-      Deco.header("PANEL"),
+    const text = Deco.panel("PANEL", [
       Deco.listItem("Modo guardado", saveLabel),
       Deco.listItem("Ruta", `\`${settings.downloadDir}\``),
       Deco.listItem("AntiDelete", adStatus),
       Deco.listItem("Prefijo", prefStatus),
       Deco.listItem("Aliases vv", aliases),
       Deco.listItem("Plataforma", platform),
-    ].join("\n");
+    ]);
 
     await sock.sendMessage(botJid, { text });
   },
