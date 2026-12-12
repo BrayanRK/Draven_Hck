@@ -19,7 +19,8 @@ Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Si
 
 - [Características](#-características)
 - [Instalación](#-instalación)
-- [Configuración](#️-configuración)
+- [Si aparece un error](#-si-aparece-un-error)
+- [Configuración opcional](#️-configuración-opcional)
 - [Mantener el bot corriendo](#-mantener-el-bot-corriendo)
 - [Comandos](#-comandos)
 - [Archivos guardados](#-archivos-guardados)
@@ -35,8 +36,8 @@ Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Si
 | | Función | Detalle |
 |---|---|---|
 | 🤫 | **Silencio total** | Nunca responde en grupos ni en chats ajenos |
-| 📷 | **Captura ViewOnce** | Guarda imágenes, videos y audios al instante |
-| 🛟 | **Rescate de `/vv`** | Conserva el mensaje original en RAM y precarga el archivo para recuperarlo aunque WhatsApp quite las claves de la cita o el bot se reinicie; caché local de 30 días |
+| 📷 | **Recuperación ViewOnce** | Responde al mensaje de una sola vista con `vv` para recuperarlo |
+| 🛟 | **Rescate de `/vv`** | Conserva temporalmente el mensaje y guarda una copia local hasta 30 días para ayudar a recuperarlo aunque WhatsApp quite las claves de la cita o el bot se reinicie |
 | ✨ | **Interfaz renovada** | Menú y respuestas con un diseño compacto y uniforme |
 | 🖼️ | **Portada del menú** | Imagen original de GhostSaver incluida junto al listado de comandos |
 | 📂 | **Carpetas por número real** | Resuelve LID con el mapeo de WhatsApp o los participantes del grupo; usa `desconocido` si WhatsApp no revela el teléfono |
@@ -52,87 +53,139 @@ Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Si
 
 ## 🚀 Instalación
 
-> **Requisito:** Node.js `>= 20`
+Sigue **solo** la sección de tu dispositivo. No necesitas saber programar.
 
-La primera vinculación y cualquier revinculación se hacen escaneando el QR que aparece en la terminal: **WhatsApp → Dispositivos vinculados → Vincular un dispositivo**. GhostSaver usa el perfil Android/QR, como Sweetie Fox, y no solicita código de vinculación por número.
+### 📱 Android con Termux
 
-### 📱 Termux (Android)
+#### 1. Instala Termux
 
-Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/) o desde su [GitHub oficial](https://github.com/termux/termux-app/releases). La versión de Play Store está desactualizada.
+Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/) o desde [GitHub oficial](https://github.com/termux/termux-app/releases). No uses la versión antigua de Google Play. Si ya tienes Termux instalado, sigue con el paso 2.
 
-**1. Actualiza los paquetes e instala lo necesario**
+#### 2. Copia y pega este bloque en Termux
 
-```bash
-pkg update -y && pkg upgrade -y && pkg install nodejs git -y
-```
-
-**2. Da permiso de almacenamiento** (acepta el aviso que sale en pantalla)
+Pega el bloque completo. Si Android pregunta por acceso a archivos, toca **Permitir**.
 
 ```bash
+pkg update -y && pkg upgrade -y
+pkg install nodejs git -y
 termux-setup-storage
-```
-
-**3. Clona el repositorio**
-
-```bash
 git clone https://github.com/BrayanRK/GhostSaver.git
-```
-
-**4. Entra a la carpeta**
-
-```bash
 cd GhostSaver
-```
-
-**5. Instala dependencias y compila con un solo comando**
-
-```bash
 npm run setup
 ```
 
-**6. Inicia el bot**
+Espera a que termine. La última línea debe volver a mostrar el indicador de Termux. La instalación puede tardar varios minutos.
+
+#### 3. Inicia el bot
 
 ```bash
 npm start
 ```
 
-### 💻 PC (Windows / Linux)
+Deja Termux abierto. Aparecerá un código QR grande hecho con caracteres.
 
-**1. Clona el repositorio**
+#### 4. Vincula WhatsApp
+
+En el teléfono que tiene la cuenta de WhatsApp que vas a conectar:
+
+1. Abre **WhatsApp → ⋮ → Dispositivos vinculados**.
+2. Toca **Vincular un dispositivo**.
+3. Desbloquea el teléfono si te lo pide y escanea el QR que muestra GhostSaver.
+4. Espera el mensaje **ONLINE · PROTEGIDO**.
+
+Si GhostSaver y WhatsApp están en el mismo teléfono, muestra el QR en otro dispositivo o usa otra pantalla para escanearlo.
+
+#### 5. Prueba el menú
+
+Escribe `menu` en el chat **Tú** (el chat contigo mismo) de la cuenta vinculada. El prefijo está desactivado al principio, así que escribe `menu` sin punto. Para recuperar un mensaje de una sola vista, respóndelo con `vv`.
+
+### 💻 Windows, Mac o Linux
+
+#### 1. Instala los requisitos
+
+- Instala **Node.js LTS 20 o superior** desde [nodejs.org](https://nodejs.org/en/download/).
+- Instala **Git** desde [git-scm.com](https://git-scm.com/downloads).
+- En Windows, abre **PowerShell**. En Mac o Linux, abre **Terminal**.
+
+#### 2. Comprueba que se instalaron
+
+Copia cada comando y presiona Enter:
+
+```bash
+node --version
+npm --version
+git --version
+```
+
+Si `node` muestra una versión menor que `v20`, instala una versión LTS más reciente de Node.js.
+
+#### 3. Descarga e instala GhostSaver
+
+Copia y pega estos comandos, uno por uno:
 
 ```bash
 git clone https://github.com/BrayanRK/GhostSaver.git
-```
-
-**2. Entra a la carpeta**
-
-```bash
 cd GhostSaver
-```
-
-**3. Instala dependencias y compila con un solo comando**
-
-```bash
 npm run setup
 ```
 
-**4. Inicia el bot**
+`npm run setup` descarga las dependencias y compila el bot. Espera hasta que termine.
+
+#### 4. Inicia y vincula
 
 ```bash
 npm start
 ```
 
----
+Escanea el QR desde **WhatsApp → Dispositivos vinculados → Vincular un dispositivo**. Deja abierta la terminal. Cuando aparezca **ONLINE · PROTEGIDO**, abre el chat **Tú** y escribe `menu`.
 
-## ⚙️ Configuración
+### 🧩 ¿Qué comando escribo?
 
-Edita [`src/config.ts`](src/config.ts) para cambiar el super owner y otras opciones:
+| Lo que quieres hacer | Comando inicial |
+|---|---|
+| Ver todos los comandos | `menu` |
+| Recuperar un mensaje de una sola vista | Responde al mensaje con `vv` |
+| Ver el estado del bot | `config` |
+
+El prefijo viene **desactivado**, por eso los comandos se escriben sin punto. Si lo activas después con `prefix on`, escribe, por ejemplo, `.menu`.
+
+### 🔁 Volver a iniciar GhostSaver
+
+Si cerraste Termux o la terminal, vuelve a abrirla y escribe:
+
+```bash
+cd GhostSaver
+npm start
+```
+
+No vuelvas a escanear el QR si ya aparece **ONLINE · PROTEGIDO**. La sesión queda guardada en el equipo.
+
+## 🆘 Si aparece un error
+
+| Lo que ves | Qué hacer |
+|---|---|
+| `node: command not found` o `npm: command not found` | Instala Node.js y vuelve a abrir la terminal. En Termux ejecuta `pkg install nodejs -y`. |
+| `git: command not found` | Instala Git. En Termux ejecuta `pkg install git -y`. |
+| `EALLOWGIT` al instalar | Entra a la carpeta con `cd GhostSaver` y ejecuta `npm run setup`. No uses `npm install` directamente. |
+| `npm run setup` falla o la instalación quedó a medias | Entra a la carpeta y vuelve a ejecutar `npm run setup`; espera a que termine. |
+| El QR cambió o aparece otro | Escanea el QR más reciente. Cierra cualquier otra copia de GhostSaver que esté usando la misma sesión. |
+| Aparece `401` o dice que la sesión es inválida | WhatsApp cerró la sesión guardada. Inicia con `npm start` y vincula el QR nuevo. |
+| El bot no recibe `menu` | Envíalo en el chat **Tú** de la cuenta que escaneó el QR. El prefijo inicial está desactivado. |
+| No puedes escanear el QR en el mismo teléfono | Abre el QR en una computadora u otro teléfono y escanéalo desde WhatsApp. |
+
+Para detener GhostSaver, vuelve a la terminal y presiona **Ctrl + C**. En algunos teclados de Android, Ctrl está en la fila adicional de Termux.
+
+## ⚙️ Configuración opcional
+
+No tienes que editar ningún archivo para la instalación normal. GhostSaver guarda sus opciones en `settings.json`. Puedes cambiar el modo de guardado desde WhatsApp con `saveset storage`, `saveset forward` o `saveset chat`.
+
+Si quieres que **otro número** también pueda controlar el bot, abre `src/config.ts` y escribe su JID completo en `superOwnerJid`, por ejemplo:
 
 ```ts
-superOwner: "57XXXXXXXXXX",  // Tu número (con código de país, sin +)
-prefix: ".",                  // Prefijo de comandos
-queueDelay: 1200,             // Delay anti-ban (ms)
+superOwnerJid: "573001234567@s.whatsapp.net",
 ```
+
+Guarda el archivo y reinicia GhostSaver. No compartas el QR ni la carpeta `auth_info`: dan acceso a la sesión de WhatsApp.
 
 ---
 
