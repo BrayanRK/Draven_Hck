@@ -8,6 +8,7 @@ import makeWASocket, {
   Browsers,
   normalizeMessageContent,
 } from "ultra-baileys";
+import qrcode from "qrcode-terminal";
 import type { WAMessage } from "ultra-baileys";
 import pino from "pino";
 
@@ -28,7 +29,6 @@ import {
   loadAuthState,
   clearSession,
   printConnectedBanner,
-  printPairingBanner,
 } from "./session.js";
 import { registerAntiDelete } from "../plugins/antiDelete.js";
 import { initSettings, saveSettings as persistSettings } from "../utils/settings.js";
@@ -96,7 +96,8 @@ async function startBot(): Promise<void> {
 
   const sock = makeWASocket({
     version,
-    browser: Browsers.ubuntu("Chrome"),
+    // Igual que Sweetie Fox en modo QR: usar identidad Android y no pairing code.
+    browser: Browsers.android("Chrome"),
     logger,
     auth: state,
     printQRInTerminal: false,
@@ -113,20 +114,16 @@ async function startBot(): Promise<void> {
 
   sock.ev.on("creds.update", saveCreds);
 
-  if (!state.creds.registered) {
-    log.info(`Solicitando código para: +${OWNER_NUMBER}`);
-    await new Promise((r) => setTimeout(r, 3000));
-    try {
-      const code = await sock.requestPairingCode(OWNER_NUMBER);
-      await printPairingBanner(code);
-    } catch (e) {
-      log.error("Error al pedir código:", (e as Error).message);
-    }
-  }
-
   // ── Conexión ──────────────────────────────────────────────────────────────────
+  let lastQr = "";
   sock.ev.on("connection.update", async (update) => {
-    const { connection, lastDisconnect } = update;
+    const { connection, lastDisconnect, qr } = update;
+
+    if (qr && !state.creds.registered && qr !== lastQr) {
+      lastQr = qr;
+      log.warn("Vinculación obligatoria por QR: WhatsApp → Dispositivos vinculados → Vincular un dispositivo.");
+      qrcode.generate(qr, { small: true });
+    }
 
     if (connection === "connecting") { log.info("Conectando..."); return; }
 

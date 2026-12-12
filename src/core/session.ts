@@ -1,6 +1,5 @@
 import fs from "fs";
 import path from "path";
-import readline from "readline";
 import { useMultiFileAuthState } from "ultra-baileys";
 import config from "../config.js";
 
@@ -519,63 +518,6 @@ async function renderHero(opts: { ready?: boolean; ghost?: boolean; bigTitle?: b
 // 8. BANNERS PUBLICOS
 // ═════════════════════════════════════════════════════════════════
 
-export async function printSetupBanner(): Promise<void> {
-  if (isTTY()) {
-    console.clear();
-    await matrixIntro(1300);
-    console.clear();
-    await bootSequence("./ghostsaver --init", pickRandom(LOADING_MSGS, 5), { hack: true });
-    console.clear();
-  }
-  await renderHero({});
-  await panel(
-    "INITIAL SETUP",
-    [
-      ...txt("▸ Ingresa tu numero para vincular WhatsApp", c.cyan),
-      ...txt("▸ Solo necesitas hacer esto UNA VEZ.", c.gold),
-    ],
-    c.blue
-  );
-}
-
-export async function printPairingBanner(code: string): Promise<void> {
-  if (isTTY()) {
-    console.clear();
-    // Animación eliminada para que el código cargue instantáneamente y no se pierda la conexión
-  }
-  // Pairing: version compacta (sin fantasma) para que el codigo quede siempre visible
-  await renderHero({ ghost: false, bigTitle: getWidth() >= 59 });
-
-  const W = getWidth();
-  const formatCode = code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
-
-  // Codigo grande: en pantallas anchas una linea, en Termux dos bloques apilados
-  let codeRows: string[];
-  if (W >= 53 || formatCode.length <= 5) {
-    codeRows = bigRows(formatCode);
-  } else {
-    const plain = formatCode.replace("-", "");
-    const half = Math.ceil(plain.length / 2);
-    codeRows = [...bigRows(plain.slice(0, half)), ...bigRows(plain.slice(half))];
-  }
-
-  const rows: Row[] = [
-    ...txt("Sigue estos pasos en tu celular:", c.cyan),
-    "",
-    ...txt("1 ▸ Abre WhatsApp", c.white),
-    ...txt("2 ▸ Toca los 3 puntos → Dispositivos vinculados", c.silver),
-    ...txt("3 ▸ Toca \"Vincular con numero de telefono\"", c.silver),
-    ...txt("4 ▸ Ingresa tu numero y escribe el codigo", c.silver),
-    "",
-    ...codeRows.map((r, i): Row => ({ center: `${c.bold}${TITLE_GRAD[i % TITLE_GRAD.length]}${r}${c.rst}` })),
-    "",
-    { center: `${c.gray}CODIGO ▸ ${c.white}${c.bold}${formatCode}${c.rst}` },
-    { center: `${c.gold}expira en 60 segundos${c.rst}` },
-  ];
-
-  await panel("PAIRING REQUIRED", rows, c.cyan);
-}
-
 export async function printConnectedBanner(ownerNumber: string, prefixEnabled: boolean): Promise<void> {
   if (isTTY()) {
     console.clear();
@@ -607,73 +549,17 @@ export async function printConnectedBanner(ownerNumber: string, prefixEnabled: b
 // 9. LÓGICA DE SESIÓN (intacta)
 // ═════════════════════════════════════════════════════════════════
 
-function prompt(text: string): Promise<string> {
-  return new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question(text, (ans) => {
-      rl.close();
-      resolve(ans.trim());
-    });
-  });
-}
-
 export async function getOwnerNumber(): Promise<string> {
-  const superOwner = config.superOwnerJid as string;
-  if (superOwner && superOwner !== "") {
-    const n = superOwner.split("@")[0];
-    if (n && n !== "5732230904061") return n;
-  }
-
+  const superOwner = String(config.superOwnerJid || "").split("@")[0].replace(/\D/g, "");
+  if (superOwner) return superOwner;
   const file = path.join(process.cwd(), config.sessionFile);
-  const credsFile = path.join(process.cwd(), config.sessionDir, "creds.json");
-  const isPaired = fs.existsSync(credsFile);
-
   if (fs.existsSync(file)) {
     try {
       const d = JSON.parse(fs.readFileSync(file, "utf8")) as { ownerNumber?: string };
-      if (d.ownerNumber) {
-        if (isPaired) {
-          return d.ownerNumber;
-        } else {
-          const ans = await prompt(
-            `\n  ${c.gold}⚠ Se encontro un intento pendiente con el numero: +${d.ownerNumber}${c.rst}\n  ${c.cyan}¿Deseas volver a intentar vincular con este mismo numero? (S/n): ${c.rst}`
-          );
-          if (ans.trim().toLowerCase() !== "n") {
-            return d.ownerNumber;
-          }
-        }
-      }
+      if (d.ownerNumber) return String(d.ownerNumber).replace(/\D/g, "");
     } catch { /* corrupto, ignorar */ }
   }
-
-  await printSetupBanner();
-
-  let number = "";
-  while (!number || !/^\d{10,15}$/.test(number)) {
-    number = await prompt(
-      `  ${c.cyan}➤${c.white} Tu numero (todo pegado, con cod. de pais, sin el +):${c.rst}\n  ${c.gold}Ejemplo: 57322...${c.rst} > `
-    );
-    if (!/^\d{10,15}$/.test(number)) {
-      console.log(`\n  ${c.red}✖ Numero invalido. Usa solo numeros.${c.rst}\n`);
-    }
-  }
-
-  let sessionData = {};
-  if (fs.existsSync(file)) {
-    try {
-      sessionData = JSON.parse(fs.readFileSync(file, "utf8"));
-    } catch { /* ignorar */ }
-  }
-
-  if (!fs.existsSync(path.dirname(file))) {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-  }
-
-  fs.writeFileSync(file, JSON.stringify({ ...sessionData, ownerNumber: number }, null, 2));
-  console.log(`\n  ${c.green}✔ Guardado: +${number}${c.rst}`);
-  console.log(`  ${c.gray}${c.dim}(Si falla, te preguntara la proxima vez)\n${c.rst}`);
-
-  return number;
+  return "";
 }
 
 export function clearSession(): void {

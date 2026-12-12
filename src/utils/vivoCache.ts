@@ -9,7 +9,7 @@ import log from "../logger.js";
 
 const RAM_TTL_MS = 5 * 60 * 1000;
 const RAM_MAX_ENTRIES = 500;
-const DISK_TTL_MS = 24 * 60 * 60 * 1000;
+const DISK_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
 const CACHE_DIR = path.join(process.cwd(), ".runtime", "vivo-cache");
 
