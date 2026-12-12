@@ -17,7 +17,7 @@ const command: Command = {
   name: "menu",
   aliases: ["help", "comandos", "cmd"],
   cooldown: 5000,
-  async run(sock: WASocket, _msg: WAMessage, _args: string[], ctx: BotContext): Promise<void> {
+  async run(sock: WASocket, msg: WAMessage, _args: string[], ctx: BotContext): Promise<void> {
     const { botJid } = ctx;
     const commandsDir = path.resolve(process.cwd(), config.commandsDir);
     try {
@@ -35,25 +35,52 @@ const command: Command = {
       const total = categories.reduce((sum, key) => sum + groups[key].length, 0);
       const prefix = ctx.settings.prefixEnabled ? config.prefix : "";
       const prefixLabel = ctx.settings.prefixEnabled ? `\`${config.prefix}\`` : "Libre";
-      const icons: Record<string, string> = { MEDIA: "▣", UTILS: "⚙", UTILITY: "⚙", TOOLS: "⌘", OWNER: "◆" };
-      let text = `╭━━━〔 👻 *𝗚𝗛𝗢𝗦𝗧𝗦𝗔𝗩𝗘𝗥* 〕━━━╮\n`;
-      text += `│ 𝗣𝗥𝗜𝗩𝗔𝗧𝗘 𝗠𝗘𝗗𝗜𝗔 𝗩𝗔𝗨𝗟𝗧\n│ ✦ ${total} herramientas  ·  Prefijo ${prefixLabel}\n`;
+      const titles: Record<string, string> = {
+        MEDIA: "𝐌𝐄𝐃𝐈𝐀 𝐌𝐄𝐍𝐔",
+        OWNER: "𝐎𝐖𝐍𝐄𝐑 𝐌𝐄𝐍𝐔",
+        UTILS: "𝐓𝐎𝐎𝐋𝐒 𝐌𝐄𝐍𝐔",
+        UTILITY: "𝐓𝐎𝐎𝐋𝐒 𝐌𝐄𝐍𝐔",
+        TOOLS: "𝐓𝐎𝐎𝐋𝐒 𝐌𝐄𝐍𝐔",
+      };
+      const greeting = `Hõlá ${msg.pushName?.trim() || "No Name"}, bienvenido a GhostSaver.\nTu bóveda privada para recuperar y guardar tus medios está lista.`;
+      const info = [
+        "▢ ./Información",
+        "└──",
+        " ├─ ▢ *Author*: *BrayanRK*",
+        ` ├─ ▢ *Prefix*: *${prefixLabel}*`,
+        ` ├─ ▢ *Action*: ${total} comandos disponibles`,
+        " ├─ ▢ *Type*: ( *TypeScript* )",
+        " ├─ ▢ *Library*: *ultra-baileys*",
+        " │",
+        " ├─./ThàñkTó.js_",
+        " │  ├─ Interfaz inspirada en Paxley",
+        " │  └─ › GhostSaver · bóveda privada",
+        " └─ *Uso privado 👻*",
+      ].join("\n");
+
+      const sections: string[] = [];
       for (const key of categories) {
-        text += `\n┏━━〔 ${icons[key] ?? "✦"} *${key}* 〕\n`;
+        const title = titles[key] ?? `𝐆𝐇𝐎𝐒𝐓𝐒𝐀𝐕𝐄𝐑 · ${key}`;
+        let section = `┏━『 *${title}* 』━┓`;
         for (const cmd of groups[key]) {
           const dynamic = cmd.name === "vv" ? (ctx.settings.vvAliases ?? []) : [];
           const aliases = [...new Set([...cmd.aliases, ...dynamic])].slice(0, 3);
-          const aliasText = aliases.length ? `  _${aliases.map((alias) => `${prefix}${alias}`).join(" · ")}_` : "";
-          text += `┃ ◈ *${prefix}${cmd.name}*${aliasText}\n`;
+          section += `\n┃么 *${prefix}${cmd.name}*`;
+          if (aliases.length) section += `\n┃   _${aliases.map((alias) => `${prefix}${alias}`).join(" · ")}_`;
         }
+        section += "\n┗━━━━━━━━━━━━━━┛";
+        sections.push(section);
       }
-      text += `\n╰━━━━━━━━━━ ✦ DISCRETO · SEGURO ✦━━━━━━━━━━╯`;
+
+      const menuText = sections.join("\n\n");
       const bannerPath = path.resolve(process.cwd(), "assets", "menu-banner.png");
       if (fs.existsSync(bannerPath)) {
-        await sock.sendMessage(botJid, { image: fs.readFileSync(bannerPath), caption: text });
+        await sock.sendMessage(botJid, { image: fs.readFileSync(bannerPath), caption: greeting });
       } else {
-        await sock.sendMessage(botJid, { text });
+        await sock.sendMessage(botJid, { text: greeting });
       }
+      await sock.sendMessage(botJid, { text: `\n${info}` });
+      await sock.sendMessage(botJid, { text: menuText });
     } catch {
       await sock.sendMessage(botJid, { text: `╭━━〔 👻 *GHOSTSAVER* 〕━━╮\n> ⛔ No se pudo generar el menú.\n╰━━━━━━━━━━━━━━━━━━━━╯` });
     }
