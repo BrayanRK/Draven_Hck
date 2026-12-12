@@ -17,6 +17,7 @@ package-lock.json
 # ── Archivos temporales ────────────────────────────────────────
 *.log
 .ghost_tmp/
+.runtime/
 
 # ── OS ─────────────────────────────────────────────────────────
 .DS_Store

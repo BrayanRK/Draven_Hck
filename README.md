@@ -36,6 +36,7 @@ Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Si
 |---|---|---|
 | 🤫 | **Silencio total** | Nunca responde en grupos ni en chats ajenos |
 | 📷 | **Captura ViewOnce** | Guarda imágenes, videos y audios al instante |
+| 🛟 | **Rescate de `/vv`** | Conserva el mensaje original en RAM y precarga el archivo para recuperarlo aunque WhatsApp quite las claves de la cita o el bot se reinicie |
 | 💾 | **3 modos de guardado** | Almacenamiento local, reenvío al bot, o ambos |
 | 🗑️ | **AntiDelete** | Detecta mensajes eliminados y te los reenvía en privado |
 | 📱 | **Termux + PC** | Detecta la plataforma automáticamente |
@@ -284,6 +285,7 @@ GhostSaver/
 
 - El bot **ignora en silencio** cualquier mensaje que no sea del owner o del super owner.
 - Las credenciales de sesión viven en `auth_info/`, excluido del repositorio con `.gitignore`.
+- La caché local de rescate de `/vv` se guarda en `.runtime/vivo-cache/`, se elimina tras 24 horas o al superar 512 MB y también está excluida del repositorio.
 - El `superOwner` está definido en `config.ts` para que siempre tenga acceso.
 
 ---

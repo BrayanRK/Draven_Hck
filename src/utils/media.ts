@@ -21,35 +21,44 @@ export function findViewOnceMedia(
 ): MediaResult | null {
   if (!message) return null;
 
-  // Si tiene el wrapper ephemeralMessage, desenvolvemos y llamamos recursivamente
-  if (message.ephemeralMessage) {
-    const ephemInner = (message.ephemeralMessage as { message?: Record<string, unknown> })?.message;
-    if (ephemInner) return findViewOnceMedia(ephemInner);
+  const mediaTypes = new Map<string, MediaType>([
+    ["imageMessage", "image"],
+    ["videoMessage", "video"],
+    ["audioMessage", "audio"],
+  ]);
+  const queue: Array<{ node: Record<string, unknown>; insideViewOnce: boolean }> = [
+    { node: message, insideViewOnce: false },
+  ];
+  const seen = new WeakSet<object>();
+
+  while (queue.length) {
+    const current = queue.shift()!;
+    if (seen.has(current.node)) continue;
+    seen.add(current.node);
+
+    for (const [key, type] of mediaTypes) {
+      const payload = current.node[key] as Record<string, unknown> | undefined;
+      if (payload && (current.insideViewOnce || payload.viewOnce === true)) {
+        return { type, message: current.node };
+      }
+    }
+
+    for (const [key, value] of Object.entries(current.node)) {
+      if (["contextInfo", "quotedMessage", "quotedAd", "questionReplyQuotedMessage"].includes(key)) continue;
+      if (!value || typeof value !== "object" || ArrayBuffer.isView(value)) continue;
+      const nested = value as Record<string, unknown>;
+      const isViewOnceWrapper = key.toLowerCase().includes("viewonce");
+      if (key === "ephemeralMessage") {
+        const inner = nested.message;
+        if (inner && typeof inner === "object") {
+          queue.push({ node: inner as Record<string, unknown>, insideViewOnce: current.insideViewOnce });
+        }
+        continue;
+      }
+      queue.push({ node: nested, insideViewOnce: current.insideViewOnce || isViewOnceWrapper });
+    }
   }
 
-  // 1. Detección estándar Baileys (Wrappers)
-  let inner =
-    (message.viewOnceMessage          as { message?: Record<string, unknown> })?.message ||
-    (message.viewOnceMessageV2        as { message?: Record<string, unknown> })?.message ||
-    (message.viewOnceMessageV2Extension as { message?: Record<string, unknown> })?.message;
-
-  if (inner) {
-    if (inner.imageMessage) return { type: "image", message: inner };
-    if (inner.videoMessage) return { type: "video", message: inner };
-    if (inner.audioMessage) return { type: "audio", message: inner };
-  }
-
-  // 2. Detección ultra-baileys (Propiedad viewOnce: true inyectada directo en el medio)
-  if (message.imageMessage && (message.imageMessage as Record<string, unknown>).viewOnce === true) {
-    return { type: "image", message };
-  }
-  if (message.videoMessage && (message.videoMessage as Record<string, unknown>).viewOnce === true) {
-    return { type: "video", message };
-  }
-  if (message.audioMessage && (message.audioMessage as Record<string, unknown>).viewOnce === true) {
-    return { type: "audio", message };
-  }
-  
   return null;
 }
 
@@ -111,10 +120,11 @@ export async function processViewOnce(
   senderJid: string,
   botJid: string,
   saveMode: SaveMode,
-  downloadDir: string
+  downloadDir: string,
+  recoveredBuffer?: Buffer
 ): Promise<string | boolean> {
   try {
-    const buffer = await downloadMediaMessage(
+    const buffer = recoveredBuffer ?? await downloadMediaMessage(
       fakeMsg, "buffer", {},
       { logger: log as any, reuploadRequest: sock.updateMediaMessage }
     ) as Buffer;

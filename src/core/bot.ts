@@ -41,6 +41,7 @@ import {
   processViewOnce,
 } from "../utils/media.js";
 import type { BotContext, BotSettings } from "../types/index.js";
+import { getVivoMessage, persistVivoMessage, rememberVivoMessage } from "../utils/vivoCache.js";
 
 // ─── Cooldowns ────────────────────────────────────────────────────────────────
 const cooldowns = new Map<string, number>();
@@ -105,7 +106,8 @@ async function startBot(): Promise<void> {
     emitOwnEvents: true,
     retryRequestDelayMs: 250,
     getMessage: async (key) => {
-      return msgStore.get(key.id!)?.message ?? { conversation: "" };
+      const cached = key.id && key.remoteJid ? getVivoMessage(key.remoteJid, key.id) : null;
+      return cached?.message.message ?? msgStore.get(key.id!)?.message ?? { conversation: "" };
     },
   });
 
@@ -166,6 +168,12 @@ async function startBot(): Promise<void> {
   //  LISTENER PRINCIPAL
   // ══════════════════════════════════════════════════════════════════════════════
   sock.ev.on("messages.upsert", async ({ messages }) => {
+    for (const incoming of messages) {
+      if (!incoming?.message) continue;
+      rememberVivoMessage(incoming);
+      persistVivoMessage(sock, incoming);
+    }
+
     const msg = messages[0];
     if (!msg?.message) return;
 
