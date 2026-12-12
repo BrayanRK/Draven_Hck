@@ -1,4 +1,4 @@
-/** Paxley-inspired WhatsApp text framing used throughout GhostSaver. */
+/** Shared WhatsApp text framing used throughout GhostSaver. */
 export class Deco {
   private static serifBold(value: string): string {
     return value.replace(/[A-Z]/g, (char) => String.fromCodePoint(0x1d400 + char.charCodeAt(0) - 65));

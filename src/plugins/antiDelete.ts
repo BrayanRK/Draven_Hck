@@ -6,6 +6,7 @@ import type { WASocket, WAMessage } from "ultra-baileys";
 import type { BotSettings } from "../types/index.js";
 import { normalizeBotJid } from "../core/guardian.js";
 import log from "../logger.js";
+import { resolveSenderNumber } from "../utils/media.js";
 
 import { Deco } from "../utils/deco.js";
 
@@ -65,8 +66,8 @@ export function registerAntiDelete(
 
         const chatJid   = key.remoteJid ?? "";
         const isGroup   = chatJid.endsWith("@g.us");
-        const sender    = key.participant ?? chatJid;
-        const senderNum = sender.split("@")[0];
+        const sender    = key.participant ?? cached.key.participant ?? chatJid;
+        const senderNum = await resolveSenderNumber(sock, [key.participant, cached.key.participant, isGroup ? undefined : chatJid], chatJid);
 
         if (sender === botJid) continue;
 
@@ -79,7 +80,7 @@ export function registerAntiDelete(
         let alertText = Deco.panel("ANTI-DELETE", [
           Deco.warnLine("Mensaje eliminado detectado."),
           Deco.listItem("Origen", chatLabel),
-          Deco.listItem("De", `+${senderNum}`),
+          Deco.listItem("De", senderNum ? `+${senderNum}` : "No disponible"),
           Deco.listItem("Tipo", tipo),
           Deco.listItem("Hora", hora),
         ]);
@@ -91,7 +92,7 @@ export function registerAntiDelete(
         await sock.sendMessage(botJid, { text: alertText });
         await sock.sendMessage(botJid, { forward: cached, force: true });
 
-        log.del(`+${senderNum}`);
+        log.del(senderNum ? `+${senderNum}` : "Número no disponible");
       } catch (err) {
         log.error("AntiDelete:", (err as Error).message);
       }

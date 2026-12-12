@@ -53,7 +53,7 @@ const command: Command = {
         " ├─ ▢ *Library*: *ultra-baileys*",
         " │",
         " ├─./ThàñkTó.js_",
-        " │  ├─ Interfaz inspirada en Paxley",
+        " │  ├─ Recuperación y bóveda privada",
         " │  └─ › GhostSaver · bóveda privada",
         " └─ *Uso privado 👻*",
       ].join("\n");
@@ -72,15 +72,13 @@ const command: Command = {
         sections.push(section);
       }
 
-      const menuText = sections.join("\n\n");
+      const menuText = `${greeting}\n\n${info}\n\n${sections.join("\n\n")}`;
       const bannerPath = path.resolve(process.cwd(), "assets", "menu-banner.png");
       if (fs.existsSync(bannerPath)) {
-        await sock.sendMessage(botJid, { image: fs.readFileSync(bannerPath), caption: greeting });
+        await sock.sendMessage(botJid, { image: fs.readFileSync(bannerPath), caption: menuText });
       } else {
-        await sock.sendMessage(botJid, { text: greeting });
+        await sock.sendMessage(botJid, { text: menuText });
       }
-      await sock.sendMessage(botJid, { text: `\n${info}` });
-      await sock.sendMessage(botJid, { text: menuText });
     } catch {
       await sock.sendMessage(botJid, { text: `╭━━〔 👻 *GHOSTSAVER* 〕━━╮\n> ⛔ No se pudo generar el menú.\n╰━━━━━━━━━━━━━━━━━━━━╯` });
     }
