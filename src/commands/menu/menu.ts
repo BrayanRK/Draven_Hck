@@ -36,18 +36,24 @@ const command: Command = {
       const prefix = ctx.settings.prefixEnabled ? config.prefix : "";
       const prefixLabel = ctx.settings.prefixEnabled ? `\`${config.prefix}\`` : "Libre";
       const icons: Record<string, string> = { MEDIA: "▣", UTILS: "⚙", UTILITY: "⚙", TOOLS: "⌘", OWNER: "◆" };
-      let text = `╭━━〔 👻 *GHOSTSAVER* 〕━━╮\n> BÓVEDA PRIVADA DE MEDIOS\n> ${total} comandos  ·  Prefijo ${prefixLabel}\n`;
+      let text = `╭━━━〔 👻 *𝗚𝗛𝗢𝗦𝗧𝗦𝗔𝗩𝗘𝗥* 〕━━━╮\n`;
+      text += `│ 𝗣𝗥𝗜𝗩𝗔𝗧𝗘 𝗠𝗘𝗗𝗜𝗔 𝗩𝗔𝗨𝗟𝗧\n│ ✦ ${total} herramientas  ·  Prefijo ${prefixLabel}\n`;
       for (const key of categories) {
-        text += `\n*${icons[key] ?? "✦"} ${key}*\n`;
+        text += `\n┏━━〔 ${icons[key] ?? "✦"} *${key}* 〕\n`;
         for (const cmd of groups[key]) {
           const dynamic = cmd.name === "vv" ? (ctx.settings.vvAliases ?? []) : [];
           const aliases = [...new Set([...cmd.aliases, ...dynamic])].slice(0, 3);
           const aliasText = aliases.length ? `  _${aliases.map((alias) => `${prefix}${alias}`).join(" · ")}_` : "";
-          text += `> ◈ *${prefix}${cmd.name}*${aliasText}\n`;
+          text += `┃ ◈ *${prefix}${cmd.name}*${aliasText}\n`;
         }
       }
-      text += `\n╰━━━━━━ ✦ DISCRETO · SIMPLE ✦━━━━━━╯`;
-      await sock.sendMessage(botJid, { text });
+      text += `\n╰━━━━━━━━━━ ✦ DISCRETO · SEGURO ✦━━━━━━━━━━╯`;
+      const bannerPath = path.resolve(process.cwd(), "assets", "menu-banner.png");
+      if (fs.existsSync(bannerPath)) {
+        await sock.sendMessage(botJid, { image: fs.readFileSync(bannerPath), caption: text });
+      } else {
+        await sock.sendMessage(botJid, { text });
+      }
     } catch {
       await sock.sendMessage(botJid, { text: `╭━━〔 👻 *GHOSTSAVER* 〕━━╮\n> ⛔ No se pudo generar el menú.\n╰━━━━━━━━━━━━━━━━━━━━╯` });
     }
