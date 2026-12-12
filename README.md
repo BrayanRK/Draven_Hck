@@ -11,6 +11,8 @@
 
 Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Sin rastro.
 
+**GhostSaver funciona sin prefijo:** escribe `menu`, `vv` o `config`, sin punto al inicio.
+
 </div>
 
 ---
@@ -37,7 +39,7 @@ Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Si
 |---|---|---|
 | 🤫 | **Silencio total** | Nunca responde en grupos ni en chats ajenos |
 | 📷 | **Recuperación ViewOnce** | Responde al mensaje de una sola vista con `vv` para recuperarlo |
-| 🛟 | **Rescate de `/vv`** | Conserva temporalmente el mensaje y guarda una copia local hasta 30 días para ayudar a recuperarlo aunque WhatsApp quite las claves de la cita o el bot se reinicie |
+| 🛟 | **Rescate de `vv`** | Conserva temporalmente el mensaje y guarda una copia local hasta 30 días para ayudar a recuperarlo aunque WhatsApp quite las claves de la cita o el bot se reinicie |
 | ✨ | **Interfaz renovada** | Menú y respuestas con un diseño compacto y uniforme |
 | 🖼️ | **Portada del menú** | Imagen original de GhostSaver incluida junto al listado de comandos |
 | 📂 | **Carpetas por número real** | Resuelve LID con el mapeo de WhatsApp o los participantes del grupo; usa `desconocido` si WhatsApp no revela el teléfono |
@@ -48,6 +50,14 @@ Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Si
 | ⚡ | **ultra-baileys** | Versión mejorada de Baileys |
 | 🔄 | **Auto-reload** | Recarga comandos sin reiniciar al modificar archivos |
 | 🧠 | **Persistencia** | El modo de guardado y el AntiDelete sobreviven reinicios |
+
+### 🧭 Secciones del menú
+
+- **MEDIA MENU:** `vv` recupera una foto, video o audio de una sola vista. Responde directamente a ese mensaje con `vv`.
+- **OWNER MENU:** `restart` reinicia GhostSaver y `update` descarga la última versión del repositorio.
+- **TOOLS MENU:** `config` muestra el estado; `saveset` elige dónde guardar; `antidelete` activa avisos de mensajes borrados; `alias` administra nombres alternativos para `vv`; `prefix` activa o desactiva el uso opcional del punto.
+
+Al instalarlo, el prefijo está desactivado. Para usar cualquier comando, escríbelo sin punto.
 
 ---
 
@@ -61,16 +71,37 @@ Sigue **solo** la sección de tu dispositivo. No necesitas saber programar.
 
 Instala Termux desde [F-Droid](https://f-droid.org/packages/com.termux/) o desde [GitHub oficial](https://github.com/termux/termux-app/releases). No uses la versión antigua de Google Play. Si ya tienes Termux instalado, sigue con el paso 2.
 
-#### 2. Copia y pega este bloque en Termux
+#### 2. Ejecuta estos comandos, uno por uno
 
-Pega el bloque completo. Si Android pregunta por acceso a archivos, toca **Permitir**.
+No pegues todos juntos. Copia un comando, pégalo en Termux, presiona Enter y espera a que termine antes de continuar.
 
 ```bash
-pkg update -y && pkg upgrade -y
+pkg update -y
+```
+
+```bash
+pkg upgrade -y
+```
+
+```bash
 pkg install nodejs git -y
+```
+
+```bash
 termux-setup-storage
+```
+
+Si Android pregunta por acceso a archivos, toca **Permitir**.
+
+```bash
 git clone https://github.com/BrayanRK/GhostSaver.git
+```
+
+```bash
 cd GhostSaver
+```
+
+```bash
 npm run setup
 ```
 
@@ -109,11 +140,17 @@ Escribe `menu` en el chat **Tú** (el chat contigo mismo) de la cuenta vinculada
 
 #### 2. Comprueba que se instalaron
 
-Copia cada comando y presiona Enter:
+Ejecuta cada comando por separado. Node debe mostrar `v20` o un número mayor.
 
 ```bash
 node --version
+```
+
+```bash
 npm --version
+```
+
+```bash
 git --version
 ```
 
@@ -121,11 +158,17 @@ Si `node` muestra una versión menor que `v20`, instala una versión LTS más re
 
 #### 3. Descarga e instala GhostSaver
 
-Copia y pega estos comandos, uno por uno:
+Ejecuta cada comando por separado. Espera a que cada uno termine.
 
 ```bash
 git clone https://github.com/BrayanRK/GhostSaver.git
+```
+
+```bash
 cd GhostSaver
+```
+
+```bash
 npm run setup
 ```
 
@@ -155,6 +198,9 @@ Si cerraste Termux o la terminal, vuelve a abrirla y escribe:
 
 ```bash
 cd GhostSaver
+```
+
+```bash
 npm start
 ```
 
