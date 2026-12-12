@@ -5,7 +5,6 @@
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
-  Browsers,
   normalizeMessageContent,
 } from "ultra-baileys";
 import qrcode from "qrcode-terminal";
@@ -96,8 +95,8 @@ async function startBot(): Promise<void> {
 
   const sock = makeWASocket({
     version,
-    // Igual que Sweetie Fox en modo QR: usar identidad Android y no pairing code.
-    browser: Browsers.android("Chrome"),
+    // Mantiene la misma identidad QR que Sweetie Fox: WhatsApp Android 13.
+    browser: ["13", "Android", ""],
     logger,
     auth: state,
     printQRInTerminal: false,
