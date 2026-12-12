@@ -10,6 +10,7 @@ import {
   getQuotedInfo,
   findAnyMedia,
   processViewOnce,
+  resolveSenderNumber,
 } from "../../utils/media.js";
 import log from "../../logger.js";
 import { getPersistedVivoBuffer, getVivoMessage } from "../../utils/vivoCache.js";
@@ -43,13 +44,14 @@ const command: Command = {
       contextInfo?: { participant?: string };
     })?.contextInfo;
 
-    const senderJid = sourceMessage.key.participant ?? ctxInfo?.participant ?? msg.key.remoteJid ?? "desconocido";
+    const senderJids = [sourceMessage.key.participant, ctxInfo?.participant, sourceMessage.key.remoteJid];
+    const senderNumber = await resolveSenderNumber(sock, senderJids, chatJid);
 
     const ok = await processViewOnce(
       sock,
       sourceMessage,
       media,
-      senderJid,
+      senderNumber || "desconocido",
       ctx.botJid,
       ctx.settings.saveMode,
       ctx.settings.downloadDir,

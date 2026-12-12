@@ -37,6 +37,8 @@ Solo el owner y el super owner pueden usarlo. Sin respuestas en chats ajenos. Si
 | 🤫 | **Silencio total** | Nunca responde en grupos ni en chats ajenos |
 | 📷 | **Captura ViewOnce** | Guarda imágenes, videos y audios al instante |
 | 🛟 | **Rescate de `/vv`** | Conserva el mensaje original en RAM y precarga el archivo para recuperarlo aunque WhatsApp quite las claves de la cita o el bot se reinicie; caché local de 30 días |
+| ✨ | **Interfaz renovada** | Menú y respuestas con un diseño compacto y uniforme |
+| 📂 | **Carpetas por número real** | Resuelve LID con el mapeo de WhatsApp o los participantes del grupo; usa `desconocido` si WhatsApp no revela el teléfono |
 | 💾 | **3 modos de guardado** | Almacenamiento local, reenvío al bot, o ambos |
 | 🗑️ | **AntiDelete** | Detecta mensajes eliminados y te los reenvía en privado |
 | 📱 | **Termux + PC** | Detecta la plataforma automáticamente |

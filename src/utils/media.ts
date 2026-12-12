@@ -139,13 +139,14 @@ export async function processViewOnce(
     }
 
     if (saveMode === "forward" || saveMode === "chat") {
-      const num     = senderJid.split("@")[0].replace(/\D/g, "");
-      let caption = Deco.header("VIEWONCE") + "\n" + Deco.listItem("Remitente", `+${num}`);
+      const num = normalizeJidToNumber(senderJid);
+      let caption = `${Deco.header("RECUPERADO")}\n${Deco.successLine("Archivo recuperado")}\n${Deco.listItem("Remitente", num ? `+${num}` : "No disponible")}`;
       if (savedPath) {
         // Obtenemos solo el nombre de la carpeta y archivo para que no se vea la ruta larguisima en el movil
         const shortPath = savedPath.split(/[\/\\]/).slice(-2).join("/");
-        caption += "\n" + Deco.listItem("Guardado en", shortPath);
+        caption += `\n${Deco.listItem("Guardado", shortPath)}`;
       }
+      caption += `\n${Deco.footer("GhostSaver · bóveda privada")}`;
       
       if (type === "image") {
         await sock.sendMessage(botJid, { image: buffer, caption, viewOnce: false });
@@ -200,7 +201,47 @@ export function getTextMessage(msg: WAMessage): string {
 }
 
 export function normalizeJidToNumber(jid: string): string {
-  return String(jid).split("@")[0].replace(/\D/g, "");
+  const [user, server] = String(jid).split("@");
+  if (server && server !== "s.whatsapp.net" && server !== "c.us") return "";
+  const digits = user.replace(/\D/g, "");
+  return /^\d{8,15}$/.test(digits) ? digits : "";
+}
+
+/** Resolve a WhatsApp LID to a verified phone number when the socket knows it. */
+export async function resolveSenderNumber(sock: WASocket, candidateJids: Array<string | null | undefined>, groupJid?: string): Promise<string> {
+  const candidates = [...new Set(candidateJids.filter((jid): jid is string => !!jid))];
+  for (const jid of candidates) {
+    const pn = normalizeJidToNumber(jid);
+    if (pn) return pn;
+  }
+  for (const jid of candidates.filter((value) => value.endsWith("@lid"))) {
+    try {
+      const mapped = await Promise.race([
+        sock.signalRepository.lidMapping.getPNForLID(jid),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
+      ]);
+      if (mapped) {
+        const pn = normalizeJidToNumber(mapped.includes("@") ? mapped : `${mapped}@s.whatsapp.net`);
+        if (pn) return pn;
+      }
+    } catch { /* puede no existir un mapeo local */ }
+  }
+  if (groupJid?.endsWith("@g.us") && candidates.some((jid) => jid.endsWith("@lid"))) {
+    try {
+      const metadata = await Promise.race([
+        sock.groupMetadata(groupJid),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 4000)),
+      ]);
+      const participants = metadata?.participants ?? [];
+      for (const candidate of candidates) {
+        const participant = participants.find((entry: any) => entry.lid === candidate || entry.id === candidate);
+        if (!participant) continue;
+        const pn = normalizeJidToNumber(participant.phoneNumber ?? participant.id ?? "");
+        if (pn) return pn;
+      }
+    } catch { /* metadata del grupo no disponible */ }
+  }
+  return "";
 }
 
 export { normalizeMessageContent };

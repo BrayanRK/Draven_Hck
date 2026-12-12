@@ -51,7 +51,9 @@ export function ensureBaseDirs(downloadDir: string): void {
 // ── Obtiene la carpeta correcta para el media de un contacto ──────────────────
 // Estructura: <downloadDir>/<número>/<fotos|videos|audios>/
 export function getMediaFolder(senderJid: string, type: MediaType, downloadDir: string): string {
-  const number    = String(senderJid).split("@")[0].replace(/\D/g, "") || "desconocido";
+  const [user, server] = String(senderJid).split("@");
+  const digits = (server === "s.whatsapp.net" || server === "c.us" || !server) ? user.replace(/\D/g, "") : "";
+  const number = /^\d{8,15}$/.test(digits) ? digits : "desconocido";
   const typeDir   = getTypeFolder(type);
   const folderPath = path.join(downloadDir, number, typeDir);
   if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath, { recursive: true });
