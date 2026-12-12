@@ -81,10 +81,10 @@ git clone https://github.com/BrayanRK/GhostSaver.git
 cd GhostSaver
 ```
 
-**5. Instala las dependencias**
+**5. Instala dependencias y compila con un solo comando**
 
 ```bash
-npm install
+npm run setup
 ```
 
 **6. Inicia el bot**
@@ -107,10 +107,10 @@ git clone https://github.com/BrayanRK/GhostSaver.git
 cd GhostSaver
 ```
 
-**3. Instala las dependencias**
+**3. Instala dependencias y compila con un solo comando**
 
 ```bash
-npm install
+npm run setup
 ```
 
 **4. Inicia el bot**
