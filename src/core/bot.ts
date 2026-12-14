@@ -5,8 +5,10 @@
 import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
-  normalizeMessageContent,
+  makeCacheableSignalKeyStore,
 } from "ultra-baileys";
+import dns from "node:dns";
+import net from "node:net";
 import qrcode from "qrcode-terminal";
 import type { WAMessage } from "ultra-baileys";
 import pino from "pino";
@@ -26,7 +28,6 @@ import { loadCommands, setupAutoReload } from "./loader.js";
 import {
   getOwnerNumber,
   loadAuthState,
-  clearSession,
   printConnectedBanner,
 } from "./session.js";
 import { registerAntiDelete } from "../plugins/antiDelete.js";
@@ -50,205 +51,263 @@ function isOnCooldown(name: string, ms: number): boolean {
 }
 function setCooldown(name: string): void { cooldowns.set(name, Date.now()); }
 
-let sessionRetries = 0;
+// Igual que Sweetie Fox: evita esperas/fallos por rutas IPv6 incompletas en VPS.
+net.setDefaultAutoSelectFamily(false);
+dns.setDefaultResultOrder("ipv4first");
+
+const VERSION_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+let cachedWaVersion: [number, number, number] | undefined;
+let lastVersionFetchAt = 0;
+let startInProgress = false;
+let reconnectTimer: NodeJS.Timeout | undefined;
+let stableTimer: NodeJS.Timeout | undefined;
+let reconnectAttempts = 0;
+let activeSocket: ReturnType<typeof makeWASocket> | undefined;
+let authActionRequired = false;
+
+async function getWaVersion(): Promise<[number, number, number] | undefined> {
+  if (cachedWaVersion && Date.now() - lastVersionFetchAt < VERSION_CACHE_TTL_MS) {
+    return cachedWaVersion;
+  }
+  try {
+    const result = await fetchLatestBaileysVersion();
+    if (Array.isArray(result.version) && result.version.length >= 3) {
+      cachedWaVersion = result.version as [number, number, number];
+      lastVersionFetchAt = Date.now();
+      return cachedWaVersion;
+    }
+  } catch (error) {
+    log.warn("No se pudo consultar la versión de WhatsApp Web:", (error as Error).message);
+  }
+  // Si WhatsApp no responde al endpoint de versión durante una reconexión,
+  // reutiliza la última versión conocida. En el primer arranque deja el default.
+  return cachedWaVersion;
+}
+
+function scheduleReconnect(reason: string, immediate = false): void {
+  if (authActionRequired || reconnectTimer) return;
+  reconnectAttempts++;
+  const capMs = 60_000;
+  const exponentialMs = Math.min(capMs, 2_000 * 2 ** Math.min(reconnectAttempts - 1, 5));
+  const delayMs = immediate ? 1_000 : Math.round(exponentialMs * (0.75 + Math.random() * 0.5));
+  log.warn(`Reintento ${reconnectAttempts} en ${delayMs}ms (${reason}).`);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = undefined;
+    void startBot();
+  }, delayMs);
+}
 
 // ─── Bot principal ────────────────────────────────────────────────────────────
 async function startBot(): Promise<void> {
-  const OWNER_NUMBER = await getOwnerNumber();
-
-  let state: Awaited<ReturnType<typeof loadAuthState>>["state"];
-  let saveCreds: Awaited<ReturnType<typeof loadAuthState>>["saveCreds"];
-
+  if (startInProgress || activeSocket || authActionRequired) return;
+  startInProgress = true;
   try {
-    ({ state, saveCreds } = await loadAuthState());
-  } catch (e) {
-    log.error("Sesión corrupta:", (e as Error).message);
-    if (sessionRetries < config.maxSessionRetries) {
-      sessionRetries++;
-      log.warn(`Auto-reparando (${sessionRetries}/${config.maxSessionRetries})...`);
-      clearSession();
-      setTimeout(() => startBot(), 2000);
-    } else {
-      log.error("Demasiados intentos. Borra auth_info manualmente.");
-    }
-    return;
-  }
+    const OWNER_NUMBER = await getOwnerNumber();
 
-  const settings: BotSettings = initSettings();
-  ensureBaseDirs(settings.downloadDir);
+    let state: Awaited<ReturnType<typeof loadAuthState>>["state"];
+    let saveCreds: Awaited<ReturnType<typeof loadAuthState>>["saveCreds"];
 
-  const commands = await loadCommands();
-  log.div();
-  const cmdNames = [...new Set([...commands.values()].map((c) => c.name))];
-  log.ok(`${cmdNames.length} comandos →`, cmdNames.join("  ·  "));
-  log.div();
-  setupAutoReload(commands);
-
-  const { version } = await fetchLatestBaileysVersion();
-  log.info("WA version:", version.join("."));
-
-  const logger = pino({ level: "silent" });
-  (logger as unknown as { child: () => typeof logger }).child = () => logger;
-
-  const msgStore = new Map<string, WAMessage>();
-  const queue    = new MessageQueue();
-
-  const sock = makeWASocket({
-    version,
-    // Mantiene la misma identidad QR que Sweetie Fox: WhatsApp Android 13.
-    browser: ["13", "Android", ""],
-    logger,
-    auth: state,
-    printQRInTerminal: false,
-    connectTimeoutMs: 60000,
-    defaultQueryTimeoutMs: 0,
-    keepAliveIntervalMs: 10000,
-    emitOwnEvents: true,
-    retryRequestDelayMs: 250,
-    getMessage: async (key) => {
-      const cached = key.id && key.remoteJid ? getVivoMessage(key.remoteJid, key.id) : null;
-      return cached?.message.message ?? msgStore.get(key.id!)?.message ?? { conversation: "" };
-    },
-  });
-
-  sock.ev.on("creds.update", saveCreds);
-
-  // ── Conexión ──────────────────────────────────────────────────────────────────
-  let lastQr = "";
-  sock.ev.on("connection.update", async (update) => {
-    const { connection, lastDisconnect, qr } = update;
-
-    if (qr && !state.creds.registered && qr !== lastQr) {
-      lastQr = qr;
-      log.warn("Vinculación obligatoria por QR: WhatsApp → Dispositivos vinculados → Vincular un dispositivo.");
-      qrcode.generate(qr, { small: true });
-    }
-
-    if (connection === "connecting") { log.info("Conectando..."); return; }
-
-    if (connection === "open") {
-      sessionRetries = 0;
-      const ownerNum = extractOwnerFromJid(sock.user?.id ?? OWNER_NUMBER);
-      await printConnectedBanner(ownerNum, settings.prefixEnabled);
-      registerAntiDelete(sock, msgStore, settings);
-
-      // (Sin aviso molesto de superOwnerJid en consola)
+    try {
+      ({ state, saveCreds } = await loadAuthState());
+    } catch (e) {
+      log.error("Sesión corrupta:", (e as Error).message);
+      authActionRequired = true;
+      log.error("No borraré auth_info automáticamente. Haz una copia y revincula la sesión manualmente.");
       return;
     }
 
-    if (connection === "close") {
-      const code        = (lastDisconnect?.error as { output?: { statusCode?: number } })?.output?.statusCode;
-      const isLoggedOut  = code === DisconnectReason.loggedOut;
-      const isBadSession = code === DisconnectReason.badSession;
-      const isConflict   = code === DisconnectReason.connectionReplaced;
+    const settings: BotSettings = initSettings();
+    ensureBaseDirs(settings.downloadDir);
 
-      if (isLoggedOut || isBadSession) {
-        log.warn(`Sesión inválida (${code}). Reconectando...`);
-        clearSession();
-        if (sessionRetries < config.maxSessionRetries) {
-          sessionRetries++;
-          setTimeout(() => startBot(), 3000);
-        } else {
-          log.error("Reinicia manualmente.");
-        }
-      } else if (isConflict) {
-        log.warn("Bot abierto en otro dispositivo. Cerrando instancia.");
-      } else {
-        log.warn(`Conexión cerrada (${code}). Reconectando en 3s...`);
-        setTimeout(() => startBot(), 3000);
+    const commands = await loadCommands();
+    log.div();
+    const cmdNames = [...new Set([...commands.values()].map((c) => c.name))];
+    log.ok(`${cmdNames.length} comandos →`, cmdNames.join("  ·  "));
+    log.div();
+    setupAutoReload(commands);
+
+    const version = await getWaVersion();
+    log.info("WA version:", version?.join(".") ?? "predeterminada por ultra-baileys");
+
+    const logger = pino({ level: "silent" });
+    (logger as unknown as { child: () => typeof logger }).child = () => logger;
+
+    const msgStore = new Map<string, WAMessage>();
+    const queue    = new MessageQueue();
+
+    const sock = makeWASocket({
+      version,
+      // Mantiene la misma identidad QR que Sweetie Fox: WhatsApp Android 13.
+      browser: ["13", "Android", ""],
+      logger,
+      auth: {
+        creds: state.creds,
+        keys: makeCacheableSignalKeyStore(state.keys, logger),
+      },
+      printQRInTerminal: false,
+      connectTimeoutMs: 60000,
+      defaultQueryTimeoutMs: 45000,
+      keepAliveIntervalMs: 30000,
+      emitOwnEvents: true,
+      retryRequestDelayMs: 250,
+      getMessage: async (key) => {
+        const cached = key.id && key.remoteJid ? getVivoMessage(key.remoteJid, key.id) : null;
+        return cached?.message.message ?? msgStore.get(key.id!)?.message ?? { conversation: "" };
+      },
+    });
+    activeSocket = sock;
+
+    sock.ev.on("creds.update", saveCreds);
+
+    // ── Conexión ──────────────────────────────────────────────────────────────────
+    let lastQr = "";
+    sock.ev.on("connection.update", async (update) => {
+      const { connection, lastDisconnect, qr } = update;
+
+      if (qr && !state.creds.registered && qr !== lastQr) {
+        lastQr = qr;
+        log.warn("Vinculación obligatoria por QR: WhatsApp → Dispositivos vinculados → Vincular un dispositivo.");
+        qrcode.generate(qr, { small: true });
       }
-    }
-  });
 
-  // ══════════════════════════════════════════════════════════════════════════════
-  //  LISTENER PRINCIPAL
-  // ══════════════════════════════════════════════════════════════════════════════
-  sock.ev.on("messages.upsert", async ({ messages }) => {
-    for (const incoming of messages) {
-      if (!incoming?.message) continue;
-      rememberVivoMessage(incoming);
-      persistVivoMessage(sock, incoming);
-    }
+      if (connection === "connecting") { log.info("Conectando..."); return; }
 
-    const msg = messages[0];
-    if (!msg?.message) return;
+      if (connection === "open") {
+        if (stableTimer) clearTimeout(stableTimer);
+        stableTimer = setTimeout(() => {
+          if (activeSocket === sock) reconnectAttempts = 0;
+        }, 3 * 60 * 1000);
+        const ownerNum = extractOwnerFromJid(sock.user?.id ?? OWNER_NUMBER);
+        await printConnectedBanner(ownerNum, settings.prefixEnabled);
+        registerAntiDelete(sock, msgStore, settings);
 
-    // ── Almacenar para AntiDelete ─────────────────────────────────────────────
-    const stanzaId = msg?.key?.id;
-    if (stanzaId) {
-      msgStore.set(stanzaId, msg);
-      if (msgStore.size > config.msgStoreLimit)
-        msgStore.delete(msgStore.keys().next().value!);
-    }
+        // (Sin aviso molesto de superOwnerJid en consola)
+        return;
+      }
 
-    const botJid = normalizeBotJid(sock.user?.id ?? "");
+      if (connection === "close") {
+        if (activeSocket !== sock) return;
+        activeSocket = undefined;
+        if (stableTimer) {
+          clearTimeout(stableTimer);
+          stableTimer = undefined;
+        }
+        const code        = (lastDisconnect?.error as { output?: { statusCode?: number } })?.output?.statusCode;
+        const isLoggedOut  = code === DisconnectReason.loggedOut;
+        const isBadSession = code === DisconnectReason.badSession;
+        const isConflict   = code === DisconnectReason.connectionReplaced;
 
-    // (El bloque automático de ViewOnce fue removido porque ultra-baileys no retiene la etiqueta en los mensajes entrantes. Todo se maneja vía comando manual .vv)
-
-    // ── BLOQUE 2: Comandos ────────────────────────────────────────────────────
-    // Regla: solo responder si...
-    //   A) el remitente es el propio bot (fromMe) sin importar si es grupo o privado
-    //   B) el remitente es el superOwnerJid sin importar si es grupo o privado
-    const senderJid  = getSenderJid(msg);
-    const superOwner = isSuperOwner(msg, config.superOwnerJid);
-    const fromMe     = msg?.key?.fromMe === true;
-    const authorized = superOwner || fromMe;
-
-    if (!authorized) return;
-
-    const body = getTextMessage(msg).trim();
-    if (!body)   return;
-
-    // ── Parsing con o sin prefijo ─────────────────────────────────────────────
-    let text = "";
-    if (settings.prefixEnabled) {
-      if (!body.startsWith(config.prefix)) return;
-      text = body.slice(config.prefix.length).trim();
-    } else {
-      text = body.trim();
-    }
-    if (!text) return;
-
-    const [rawCmd, ...args] = text.split(/\s+/);
-    const commandName       = rawCmd?.toLowerCase();
-    if (!commandName) return;
-
-    let command = commands.get(commandName);
-
-    // Fallback: Si no lo encuentra, verificar si es un alias dinámico de 'vv'
-    if (!command && settings.vvAliases.includes(commandName)) {
-      command = commands.get("vv");
-    }
-
-    if (!command) return;
-
-    const cooldownMs = command.cooldown ?? config.defaultCooldown;
-    if (isOnCooldown(commandName, cooldownMs)) {
-      const last = cooldowns.get(commandName)!;
-      const rem  = ((cooldownMs - (Date.now() - last)) / 1000).toFixed(1);
-      log.warn(`Cooldown "${commandName}": ${rem}s`);
-      return;
-    }
-    setCooldown(commandName);
-
-    const ctx: BotContext = {
-      ownerNumber:   extractOwnerFromJid(sock.user?.id ?? OWNER_NUMBER),
-      superOwnerJid: config.superOwnerJid,
-      botJid,
-      settings,
-      saveSettings: () => persistSettings(settings),
-    };
-
-    queue.enqueue(async () => {
-      const pfx = settings.prefixEnabled ? config.prefix : "";
-      log.cmd(`${pfx}${commandName}`);
-      try {
-        await command.run(sock, msg, args, ctx);
-      } catch (e) {
-        log.error(`${commandName}:`, (e as Error)?.message ?? e);
+        const disconnectMessage = (lastDisconnect?.error as Error)?.message ?? "sin detalle";
+        if (isLoggedOut || isBadSession || code === 401) {
+          authActionRequired = true;
+          log.error(`WhatsApp rechazó la sesión (${code}: ${disconnectMessage}). Credenciales preservadas; respalda auth_info y revincula manualmente.`);
+        } else if (isConflict) {
+          authActionRequired = true;
+          log.error("La sesión está abierta por otra instancia. Detengo la reconexión para evitar que ambos sockets se expulsen; revisa procesos duplicados.");
+        } else {
+          scheduleReconnect(`cierre ${code ?? "sin código"}: ${disconnectMessage}`, code === DisconnectReason.restartRequired);
+        }
       }
     });
-  });
+
+    // ══════════════════════════════════════════════════════════════════════════════
+    //  LISTENER PRINCIPAL
+    // ══════════════════════════════════════════════════════════════════════════════
+    sock.ev.on("messages.upsert", async ({ messages }) => {
+      for (const incoming of messages) {
+        if (!incoming?.message) continue;
+        rememberVivoMessage(incoming);
+        persistVivoMessage(sock, incoming);
+      }
+
+      const msg = messages[0];
+      if (!msg?.message) return;
+
+      // ── Almacenar para AntiDelete ─────────────────────────────────────────────
+      const stanzaId = msg?.key?.id;
+      if (stanzaId) {
+        msgStore.set(stanzaId, msg);
+        if (msgStore.size > config.msgStoreLimit)
+          msgStore.delete(msgStore.keys().next().value!);
+      }
+
+      const botJid = normalizeBotJid(sock.user?.id ?? "");
+
+      // (El bloque automático de ViewOnce fue removido porque ultra-baileys no retiene la etiqueta en los mensajes entrantes. Todo se maneja vía comando manual .vv)
+
+      // ── BLOQUE 2: Comandos ────────────────────────────────────────────────────
+      // Regla: solo responder si...
+      //   A) el remitente es el propio bot (fromMe) sin importar si es grupo o privado
+      //   B) el remitente es el superOwnerJid sin importar si es grupo o privado
+      const senderJid  = getSenderJid(msg);
+      const superOwner = isSuperOwner(msg, config.superOwnerJid);
+      const fromMe     = msg?.key?.fromMe === true;
+      const authorized = superOwner || fromMe;
+
+      if (!authorized) return;
+
+      const body = getTextMessage(msg).trim();
+      if (!body)   return;
+
+      // ── Parsing con o sin prefijo ─────────────────────────────────────────────
+      let text = "";
+      if (settings.prefixEnabled) {
+        if (!body.startsWith(config.prefix)) return;
+        text = body.slice(config.prefix.length).trim();
+      } else {
+        text = body.trim();
+      }
+      if (!text) return;
+
+      const [rawCmd, ...args] = text.split(/\s+/);
+      const commandName       = rawCmd?.toLowerCase();
+      if (!commandName) return;
+
+      let command = commands.get(commandName);
+
+      // Fallback: Si no lo encuentra, verificar si es un alias dinámico de 'vv'
+      if (!command && settings.vvAliases.includes(commandName)) {
+        command = commands.get("vv");
+      }
+
+      if (!command) return;
+
+      const cooldownMs = command.cooldown ?? config.defaultCooldown;
+      if (isOnCooldown(commandName, cooldownMs)) {
+        const last = cooldowns.get(commandName)!;
+        const rem  = ((cooldownMs - (Date.now() - last)) / 1000).toFixed(1);
+        log.warn(`Cooldown "${commandName}": ${rem}s`);
+        return;
+      }
+      setCooldown(commandName);
+
+      const ctx: BotContext = {
+        ownerNumber:   extractOwnerFromJid(sock.user?.id ?? OWNER_NUMBER),
+        superOwnerJid: config.superOwnerJid,
+        botJid,
+        settings,
+        saveSettings: () => persistSettings(settings),
+      };
+
+      queue.enqueue(async () => {
+        const pfx = settings.prefixEnabled ? config.prefix : "";
+        log.cmd(`${pfx}${commandName}`);
+        try {
+          await command.run(sock, msg, args, ctx);
+        } catch (e) {
+          log.error(`${commandName}:`, (e as Error)?.message ?? e);
+        }
+      });
+    });
+  } catch (error) {
+    try { activeSocket?.end?.(undefined); } catch { /* socket parcial */ }
+    try { activeSocket?.ws?.close(); } catch { /* socket parcial */ }
+    activeSocket = undefined;
+    log.error("Falló el inicio del socket:", (error as Error)?.message ?? error);
+    scheduleReconnect("error al iniciar");
+  } finally {
+    startInProgress = false;
+  }
 }
 
 startBot();

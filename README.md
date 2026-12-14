@@ -215,7 +215,7 @@ No vuelvas a escanear el QR si ya aparece **ONLINE · PROTEGIDO**. La sesión qu
 | `EALLOWGIT` al instalar | Entra a la carpeta con `cd GhostSaver` y ejecuta `npm run setup`. No uses `npm install` directamente. |
 | `npm run setup` falla o la instalación quedó a medias | Entra a la carpeta y vuelve a ejecutar `npm run setup`; espera a que termine. |
 | El QR cambió o aparece otro | Escanea el QR más reciente. Cierra cualquier otra copia de GhostSaver que esté usando la misma sesión. |
-| Aparece `401` o dice que la sesión es inválida | WhatsApp cerró la sesión guardada. Inicia con `npm start` y vincula el QR nuevo. |
+| Aparece `401` o dice que la sesión es inválida | GhostSaver conserva `auth_info` y se detiene para evitar borrar credenciales o mostrar QR en bucle. Haz una copia de `auth_info/`, elimina la sesión inválida y vuelve a iniciar para vincular un QR nuevo. |
 | El bot no recibe `menu` | Envíalo en el chat **Tú** de la cuenta que escaneó el QR. El prefijo inicial está desactivado. |
 | No puedes escanear el QR en el mismo teléfono | Abre el QR en una computadora u otro teléfono y escanéalo desde WhatsApp. |
 

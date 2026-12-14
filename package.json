@@ -14,7 +14,7 @@
   "dependencies": {
     "pino": "^9.0.0",
     "qrcode-terminal": "^0.12.0",
-    "ultra-baileys": "git+https://github.com/russellxz/ultra-baileys.git#2f1f2a4738e5ee54327900a4404ea5d685f84111"
+    "ultra-baileys": "git+https://github.com/russellxz/ultra-baileys.git#26d59d66021658939fab859d13d412c1e4cc2b53"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
@@ -28,6 +28,6 @@
   "allowScripts": {
     "esbuild@0.28.2": true,
     "protobufjs@7.6.6": true,
-    "github:russellxz/ultra-baileys#2f1f2a4738e5ee54327900a4404ea5d685f84111": true
+    "github:russellxz/ultra-baileys#26d59d66021658939fab859d13d412c1e4cc2b53": true
   }
 }
