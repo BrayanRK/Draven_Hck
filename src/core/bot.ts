@@ -6,9 +6,11 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
+  proto,
 } from "ultra-baileys";
 import dns from "node:dns";
 import net from "node:net";
+import { createInterface } from "node:readline/promises";
 import qrcode from "qrcode-terminal";
 import type { WAMessage } from "ultra-baileys";
 import pino from "pino";
@@ -56,6 +58,8 @@ net.setDefaultAutoSelectFamily(false);
 dns.setDefaultResultOrder("ipv4first");
 
 const VERSION_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+type LinkMethod = "qr" | "code";
+
 let cachedWaVersion: [number, number, number] | undefined;
 let lastVersionFetchAt = 0;
 let startInProgress = false;
@@ -64,6 +68,70 @@ let stableTimer: NodeJS.Timeout | undefined;
 let reconnectAttempts = 0;
 let activeSocket: ReturnType<typeof makeWASocket> | undefined;
 let authActionRequired = false;
+let pairingRequested = false;
+let selectedLinkConfig: { linkMethod: LinkMethod; phoneDigits: string } | null = null;
+
+async function promptInteractiveLinkConfig(): Promise<{ linkMethod: LinkMethod; phoneDigits: string }> {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    console.log("\nSelecciona el método de vinculación:");
+    console.log("  [1] Código QR");
+    console.log("  [2] Código de emparejamiento (número de teléfono)");
+    const choice = (await rl.question("Opción (1/2) [1]: ")).trim().toLowerCase();
+
+    if (choice === "2" || choice === "code") {
+      const rawPhone = await rl.question(
+        "Número con código de país (solo dígitos, sin + ni espacios, ej: 573001234567): "
+      );
+      const phoneDigits = rawPhone.replace(/\D/g, "");
+      if (phoneDigits.length >= 8 && phoneDigits.length <= 15) {
+        return { linkMethod: "code", phoneDigits };
+      }
+      log.warn("Número inválido (8-15 dígitos). Degradando a \"qr\".");
+    }
+    return { linkMethod: "qr", phoneDigits: "" };
+  } catch (err) {
+    log.warn("No se pudo leer la selección interactiva; usando \"qr\":", (err as Error)?.message ?? err);
+    return { linkMethod: "qr", phoneDigits: "" };
+  } finally {
+    rl.close();
+  }
+}
+
+async function resolveLinkConfig(registered: boolean): Promise<{ linkMethod: LinkMethod; phoneDigits: string }> {
+  if (selectedLinkConfig) return selectedLinkConfig;
+
+  const raw = process.env.WA_LINK_METHOD?.trim().toLowerCase();
+  let linkMethod: LinkMethod = "qr";
+  let phoneDigits = (process.env.PHONE_NUMBER ?? "").replace(/\D/g, "");
+
+  if (raw === "code") {
+    linkMethod = "code";
+    if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+      log.warn(
+        'WA_LINK_METHOD="code" sin PHONE_NUMBER válido (solo dígitos con código de país, sin + ni espacios). Degradando a "qr".'
+      );
+      linkMethod = "qr";
+    }
+  } else if (raw === "qr") {
+    linkMethod = "qr";
+  } else if (raw) {
+    log.warn(`WA_LINK_METHOD inválido ("${raw}"); usando "qr" por defecto.`);
+  } else if (!registered && process.stdin.isTTY) {
+    ({ linkMethod, phoneDigits } = await promptInteractiveLinkConfig());
+  } else if (!registered) {
+    log.warn('WA_LINK_METHOD no definido en entorno no interactivo; usando "qr" por defecto.');
+  }
+
+  if (linkMethod === "code") {
+    log.info(`Método de vinculación: code (número ****${phoneDigits.slice(-4)})`);
+  } else {
+    log.info("Método de vinculación: qr");
+  }
+
+  selectedLinkConfig = { linkMethod, phoneDigits };
+  return selectedLinkConfig;
+}
 
 async function getWaVersion(): Promise<[number, number, number] | undefined> {
   if (cachedWaVersion && Date.now() - lastVersionFetchAt < VERSION_CACHE_TTL_MS) {
@@ -97,6 +165,43 @@ function scheduleReconnect(reason: string, immediate = false): void {
   }, delayMs);
 }
 
+/** Forces Android login identity without altering pairing/registration payloads. */
+function installAndroidClientPayloadHook(): void {
+  const clientPayload = proto?.ClientPayload as
+    | (typeof proto.ClientPayload & { __androidHook?: boolean })
+    | undefined;
+  if (!clientPayload || clientPayload.__androidHook) return;
+  const encodeFn = clientPayload.encode;
+  if (typeof encodeFn !== "function") return;
+
+  const originalEncode = encodeFn;
+  clientPayload.encode = function (this: unknown, m, w) {
+    try {
+      const payload = m as proto.IClientPayload & { regData?: unknown };
+      if (
+        payload &&
+        !payload.devicePairingData &&
+        !payload.regData &&
+        (payload.passive != null || payload.username != null || payload.device != null)
+      ) {
+        const u = (payload.userAgent ??= {});
+        u.platform = 0;
+        u.device = "Android";
+        u.osVersion = "0.1";
+        u.osBuildNumber = "0.1";
+        delete payload.webInfo;
+      }
+    } catch {
+      // No bloquear el handshake si falla el ajuste del payload
+    }
+    return originalEncode.call(this, m, w);
+  };
+
+  clientPayload.__androidHook = true;
+}
+
+installAndroidClientPayloadHook();
+
 // ─── Bot principal ────────────────────────────────────────────────────────────
 async function startBot(): Promise<void> {
   if (startInProgress || activeSocket || authActionRequired) return;
@@ -115,6 +220,8 @@ async function startBot(): Promise<void> {
       log.error("No borraré auth_info automáticamente. Haz una copia y revincula la sesión manualmente.");
       return;
     }
+
+    const { linkMethod, phoneDigits } = await resolveLinkConfig(Boolean(state.creds.registered));
 
     const settings: BotSettings = initSettings();
     ensureBaseDirs(settings.downloadDir);
@@ -135,10 +242,14 @@ async function startBot(): Promise<void> {
     const msgStore = new Map<string, WAMessage>();
     const queue    = new MessageQueue();
 
+    const browserIdentity: [string, string, string] =
+      linkMethod === "code"
+        ? ["Ubuntu", "Chrome", "20.0.04"]
+        : ["Chrome", "Android", "GhostSaver"];
+
     const sock = makeWASocket({
       version,
-      // Mantiene la misma identidad QR que Sweetie Fox: WhatsApp Android 13.
-      browser: ["13", "Android", ""],
+      browser: browserIdentity,
       logger,
       auth: {
         creds: state.creds,
@@ -159,12 +270,32 @@ async function startBot(): Promise<void> {
 
     sock.ev.on("creds.update", saveCreds);
 
+    if (linkMethod === "code" && !sock.authState.creds.registered && !pairingRequested) {
+      pairingRequested = true;
+      void (async () => {
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 2000));
+          if (activeSocket !== sock || sock.authState.creds.registered) {
+            if (!sock.authState.creds.registered) pairingRequested = false;
+            return;
+          }
+          const rawCode = await sock.requestPairingCode(phoneDigits);
+          const formatted = rawCode.match(/.{1,4}/g)?.join("-") ?? rawCode;
+          log.ok(`Código de vinculación: ${formatted}`);
+          log.info("WhatsApp → Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono.");
+        } catch (err) {
+          pairingRequested = false;
+          log.error("Error al solicitar código de vinculación:", (err as Error)?.message ?? err);
+        }
+      })();
+    }
+
     // ── Conexión ──────────────────────────────────────────────────────────────────
     let lastQr = "";
     sock.ev.on("connection.update", async (update) => {
       const { connection, lastDisconnect, qr } = update;
 
-      if (qr && !state.creds.registered && qr !== lastQr) {
+      if (linkMethod === "qr" && qr && !state.creds.registered && qr !== lastQr) {
         lastQr = qr;
         log.warn("Vinculación obligatoria por QR: WhatsApp → Dispositivos vinculados → Vincular un dispositivo.");
         qrcode.generate(qr, { small: true });
@@ -173,6 +304,14 @@ async function startBot(): Promise<void> {
       if (connection === "connecting") { log.info("Conectando..."); return; }
 
       if (connection === "open") {
+        try {
+          if (state.creds.account && state.creds.platform !== "android") {
+            state.creds.platform = "android";
+            await saveCreds();
+          }
+        } catch (err) {
+          log.warn("No se pudo guardar creds.platform:", (err as Error).message);
+        }
         if (stableTimer) clearTimeout(stableTimer);
         stableTimer = setTimeout(() => {
           if (activeSocket === sock) reconnectAttempts = 0;

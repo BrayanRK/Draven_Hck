@@ -13,6 +13,7 @@ import {
   resolveSenderNumber,
 } from "../../utils/media.js";
 import log from "../../logger.js";
+import { normalizeJid } from "../../core/guardian.js";
 import { getPersistedVivoBuffer, getVivoMessage } from "../../utils/vivoCache.js";
 
 const command: Command = {
@@ -44,7 +45,27 @@ const command: Command = {
       contextInfo?: { participant?: string };
     })?.contextInfo;
 
-    const senderJids = [sourceMessage.key.participant, ctxInfo?.participant, sourceMessage.key.remoteJid];
+    const quotedCandidate =
+      cached?.message.key.participant ??
+      ctxInfo?.participant ??
+      (chatJid.endsWith("@g.us") ? "" : chatJid);
+    const normQuotedSender = quotedCandidate ? normalizeJid(quotedCandidate) : "";
+    const normUserId = sock.user?.id ? normalizeJid(sock.user.id) : "";
+    const normUserLid = sock.user?.lid ? normalizeJid(sock.user.lid) : "";
+    const isQuotedFromMe = Boolean(
+      cached?.message.key.fromMe ||
+      (normQuotedSender && (normQuotedSender === normUserId || normQuotedSender === normUserLid))
+    );
+    if (!cached && isQuotedFromMe) {
+      quotedInfo.key.fromMe = true;
+    }
+
+    const senderJids = [
+      sourceMessage.key.participant,
+      ctxInfo?.participant,
+      isQuotedFromMe ? sock.user?.id : undefined,
+      sourceMessage.key.remoteJid,
+    ];
     const senderNumber = await resolveSenderNumber(sock, senderJids, chatJid);
 
     const ok = await processViewOnce(

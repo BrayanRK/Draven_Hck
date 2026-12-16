@@ -81,6 +81,28 @@ export function findAnyMedia(
   return null;
 }
 
+// ─── Valida que el media tenga mediaKey no vacío y directPath o url ──────────
+function hasNonEmptyMediaKey(mediaKey: unknown): boolean {
+  if (!mediaKey) return false;
+  if (typeof mediaKey === "string") return mediaKey.trim().length > 0;
+  if (ArrayBuffer.isView(mediaKey)) return mediaKey.byteLength > 0;
+  if (Array.isArray(mediaKey)) return mediaKey.length > 0;
+  if (typeof mediaKey === "object" && "length" in mediaKey) {
+    return Number((mediaKey as { length?: number }).length) > 0;
+  }
+  return false;
+}
+
+export function hasDownloadableMediaPayload(media: MediaResult | null | undefined): boolean {
+  if (!media?.message) return false;
+  const payload = media.message[`${media.type}Message`] as Record<string, unknown> | undefined;
+  if (!payload || typeof payload !== "object") return false;
+  if (!hasNonEmptyMediaKey(payload.mediaKey)) return false;
+  const hasDirectPath = typeof payload.directPath === "string" && payload.directPath.trim().length > 0;
+  const hasUrl = typeof payload.url === "string" && payload.url.trim().length > 0;
+  return hasDirectPath || hasUrl;
+}
+
 // ─── Borra archivo de forma segura ───────────────────────────────────────────
 function safeDelete(p: string | null): void {
   try { if (p && fs.existsSync(p)) fs.unlinkSync(p); } catch { /* silencioso */ }
@@ -124,6 +146,11 @@ export async function processViewOnce(
   recoveredBuffer?: Buffer
 ): Promise<string | boolean> {
   try {
+    if (!recoveredBuffer && !hasDownloadableMediaPayload(media)) {
+      log.warn("stub vacío, se ignora");
+      return false;
+    }
+
     const buffer = recoveredBuffer ?? await downloadMediaMessage(
       fakeMsg, "buffer", {},
       { logger: log as any, reuploadRequest: sock.updateMediaMessage }
@@ -158,6 +185,7 @@ export async function processViewOnce(
       }
     }
 
+    log.ok(`[vv] ViewOnce (${type}) recuperado -> ${savedPath || "solo chat"} (${buffer.length} bytes)`);
     return savedPath || true;
   } catch (e) {
     log.error("ViewOnce:", (e as Error).message);

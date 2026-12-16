@@ -24,7 +24,7 @@ const command: Command = {
   async run(sock: WASocket, _msg: WAMessage, _args: string[], ctx: BotContext): Promise<void> {
     const { settings, botJid, superOwnerJid } = ctx;
 
-    const platform    = isTermux ? "Termux (Android)" : "PC / Servidor";
+    const platform    = sock.authState?.creds?.platform || (isTermux ? "Termux (Android)" : "PC / Servidor");
     const saveLabel   = SAVE_MODE_LABELS[settings.saveMode] ?? settings.saveMode;
     const adStatus    = settings.antiDelete  ? "Activo" : "Inactivo";
     const prefStatus  = settings.prefixEnabled

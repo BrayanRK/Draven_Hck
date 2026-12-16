@@ -1,6 +1,9 @@
 # ── Sesión y credenciales ──────────────────────────────────────
 auth_info/
 session.json
+.env
+.env.*
+!.env.example
 
 # ── Configuración persistente (se genera automáticamente) ──────
 # settings.json se INCLUYE en el repo para compartir defaults

@@ -225,6 +225,23 @@ Para detener GhostSaver, vuelve a la terminal y presiona **Ctrl + C**. En alguno
 
 No tienes que editar ningún archivo para la instalación normal. GhostSaver guarda sus opciones en `settings.json`. Puedes cambiar el modo de guardado desde WhatsApp con `saveset storage`, `saveset forward` o `saveset chat`.
 
+### 🔗 Variables de entorno para vinculación
+
+Si ejecutas `npm start` en una terminal interactiva sin definir `WA_LINK_METHOD` y la sesión aún no está vinculada, GhostSaver te pedirá elegir entre **[1] Código QR** y **[2] Código de emparejamiento** antes de generar nada.
+
+También puedes definir el método por variables de entorno (ver [.env.example](.env.example)):
+
+| Variable | Valores | Default | Formato / Notas |
+|---|---|---|---|
+| `WA_LINK_METHOD` | `qr` \| `code` | `qr` | Selecciona vinculación por código QR (`qr`) o código numérico de 8 caracteres (`code`). Si falta o es inválido, usa `qr`. |
+| `PHONE_NUMBER` | Dígitos | *(vacío)* | Obligatorio si `WA_LINK_METHOD=code`. **Solo dígitos**, incluyendo el código de país, **sin `+`, espacios ni guiones** (ejemplo: `573001234567`). Si falta o es inválido, degrada automáticamente a `qr`. |
+
+Ejemplo para vincular con código numérico en Linux/Termux:
+
+```bash
+WA_LINK_METHOD=code PHONE_NUMBER=573001234567 npm start
+```
+
 Si quieres que **otro número** también pueda controlar el bot, abre `src/config.ts` y escribe su JID completo en `superOwnerJid`, por ejemplo:
 
 ```ts

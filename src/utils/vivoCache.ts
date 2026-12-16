@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import type { WASocket, WAMessage } from "ultra-baileys";
 import { downloadMediaMessage, normalizeMessageContent } from "ultra-baileys";
 import type { MediaResult } from "../types/index.js";
-import { findViewOnceMedia } from "./media.js";
+import { findViewOnceMedia, hasDownloadableMediaPayload } from "./media.js";
 import log from "../logger.js";
 
 const RAM_TTL_MS = 5 * 60 * 1000;
@@ -31,14 +31,19 @@ function diskPath(chatJid: string, messageId: string): string {
   return path.join(CACHE_DIR, `${hash}.bin`);
 }
 
+function extractViewOnceMedia(message: WAMessage): MediaResult | null {
+  if (!message.message) return null;
+  const normalized = normalizeMessageContent(message.message) as Record<string, unknown> | undefined;
+  return findViewOnceMedia(normalized) ?? findViewOnceMedia(message.message as Record<string, unknown>);
+}
+
 export function rememberVivoMessage(message: WAMessage): void {
   const chatJid = message.key.remoteJid;
   const messageId = message.key.id;
   if (!chatJid || !messageId || !message.message) return;
 
-  const normalized = normalizeMessageContent(message.message) as Record<string, unknown> | undefined;
-  const media = findViewOnceMedia(normalized) ?? findViewOnceMedia(message.message as Record<string, unknown>);
-  if (!media) return;
+  const media = extractViewOnceMedia(message);
+  if (!media || !hasDownloadableMediaPayload(media)) return;
 
   const key = cacheKey(chatJid, messageId);
   ramCache.delete(key);
@@ -65,7 +70,13 @@ export function getVivoMessage(chatJid: string, messageId: string): VivoEntry | 
 export function persistVivoMessage(sock: WASocket, message: WAMessage): void {
   const chatJid = message.key.remoteJid;
   const messageId = message.key.id;
-  if (!chatJid || !messageId || !message.message || !findViewOnceMedia(message.message as Record<string, unknown>)) return;
+  if (!chatJid || !messageId || !message.message) return;
+  const media = extractViewOnceMedia(message);
+  if (!media) return;
+  if (!hasDownloadableMediaPayload(media)) {
+    log.warn("stub vacío, se ignora");
+    return;
+  }
   const key = cacheKey(chatJid, messageId);
   if (pendingPrefetches.has(key)) return;
   pendingPrefetches.add(key);
@@ -78,13 +89,19 @@ export function persistVivoMessage(sock: WASocket, message: WAMessage): void {
         {},
         { logger: log as any, reuploadRequest: sock.updateMediaMessage }
       ) as Buffer;
-      if (!Buffer.isBuffer(buffer) || buffer.length < 1000 || buffer.length > MAX_MEDIA_BYTES) return;
+      if (!Buffer.isBuffer(buffer) || buffer.length === 0 || buffer.length < 1000 || buffer.length > MAX_MEDIA_BYTES) return;
 
       await fs.mkdir(CACHE_DIR, { recursive: true, mode: 0o700 });
       const target = diskPath(chatJid, messageId);
       const temporary = `${target}.${process.pid}.tmp`;
-      await fs.writeFile(temporary, buffer, { mode: 0o600 });
-      await fs.rename(temporary, target);
+      try {
+        await fs.writeFile(temporary, buffer, { mode: 0o600 });
+        await fs.rename(temporary, target);
+      } catch (writeErr) {
+        await fs.unlink(temporary).catch(() => {});
+        throw writeErr;
+      }
+      log.ok(`[vv-cache] Capturado ${messageId} (${buffer.length} bytes) -> ${path.basename(target)}`);
       await pruneDiskCache();
     } catch (error: any) {
       log.warn(`[vv-cache] Prefetch falló para ${messageId}: ${error?.message || error}`);
